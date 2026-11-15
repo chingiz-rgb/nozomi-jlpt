@@ -23,17 +23,17 @@
     },
     vocab: {
       noun: 'words',
-      say: function (v) { return [v.r || v.w]; },
+      say: function (v) { return [v.r || v.w].concat(v.ex ? [S.plain(v.ex.ja)] : []); },
       front: function (v) { return '<div class="fc-front word">' + wordHtml(v) + '</div>'; },
       back: function (v) {
         return '<div class="fc-back"><div class="small-glyph">' + wordHtml(v) + '</div>' +
           (v.r ? '<div class="big-reading">' + S.esc(v.r) + '</div>' : '') +
-          '<div class="big-meaning">' + S.esc(v.m) + '</div></div>';
+          '<div class="big-meaning">' + S.esc(v.m) + '</div>' + (v.ex ? exRow(v.ex) : '') + '</div>';
       },
       list: function (v, mastered) {
         return '<div class="panel item' + (mastered ? ' mastered' : '') + '"><div style="min-width:140px">' +
           '<div class="word">' + wordHtml(v) + '</div>' + (v.r ? '<div class="reading furi-line">' + S.esc(v.r) + '</div>' : '') + '</div>' +
-          '<div class="meaning" style="font-size:1.05rem">' + S.esc(v.m) + '</div>' +
+          '<div style="flex:1;min-width:0"><div class="meaning" style="font-size:1.05rem">' + S.esc(v.m) + '</div>' + (v.ex ? '<div class="v-ex">' + exRow(v.ex) + '</div>' : '') + '</div>' +
           '<div class="side">' + alsoTag(v.id) + markBtn(v.id, mastered) + S.speakBtn(H.vocab.say(v), 'Listen to ' + v.w) + '</div></div>';
       }
     },
@@ -75,6 +75,7 @@
   // e.g. 危ない → <ruby>危<rt>あぶ</rt></ruby>ない. Words within the level have none: the reading shows when you check.
   function wordHtml(v) {
     var w = String(v.w), r = String(v.r || '').split(/[;；,、]/)[0].trim();
+    if (v.f && v.fu) return S.ruby(v.fu);                                   // pre-split per kanji: {事|じ}{務|む}{所|しょ}
     if (!v.f || !r || /[;；]/.test(w)) return S.esc(w);
     var a = 0, b = 0;
     while (a < w.length && a < r.length && w[a] === r[a] && !/[㐀-鿿々]/.test(w[a])) a++;               // shared kana at the start (お茶)
@@ -160,7 +161,7 @@
     },
     vocab: function (v, items) {
       var w = vocabWord(v), r = firstReading(v.r);
-      var reveal = '<div class="q-reveal"><div class="big-reading">' + S.esc(v.w) + (v.r ? ' · ' + S.esc(v.r) : '') + '</div><div class="big-meaning">' + S.esc(v.m) + '</div></div>';
+      var reveal = '<div class="q-reveal"><div class="big-reading">' + S.esc(v.w) + (v.r ? ' · ' + S.esc(v.r) : '') + '</div><div class="big-meaning">' + S.esc(v.m) + '</div>' + (v.ex ? '<div class="v-ex">' + exRow(v.ex) + '</div>' : '') + '</div>';
       // reading questions only for words within the level: harder words already show their furigana
       if (KANJI_ONLY.test(w) && r && !v.f) {                                 // pure kanji compound: test the reading
         var others = items.filter(function (x) { return x.id !== v.id && KANJI_ONLY.test(vocabWord(x)); }).map(function (x) { return firstReading(x.r); });

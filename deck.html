@@ -43,15 +43,26 @@
       return '<section class="panel review-all d-' + D + '"><div class="deck-ic">' + S.icon('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>') + '</div>' +
         '<div class="ra-text"><b>Review all <span class="jp muted">総復習</span></b><span>' +
         (seen ? 'A random mix of the ' + seen.toLocaleString() + ' ' + NOUN + ' you’ve studied, from every set.' : 'Nothing studied yet — this mixes the whole deck.') + '</span></div>' +
-        '<div class="ra-acts"><a class="btn btn-small" href="' + u + 'skim" title="Go through every item you haven’t mastered and mark the ones you already know">Browse</a>' +
-        '<a class="btn btn-small" href="' + u + 'cards">Flashcards</a>' +
+        '<div class="ra-acts"><a class="btn btn-small" href="' + u + 'cards">Flashcards</a>' +
         '<a class="btn btn-small btn-primary" href="' + u + 'quiz">' + (D === 'kanji' ? 'Readings quiz' : 'Quiz') + '</a>' +
         (D === 'kanji' ? '<a class="btn btn-small" href="' + u + 'compounds">Compounds</a>' : '') + '</div></section>';
+    }
+    // everything not mastered yet, across all sets: list it, browse it, or drill it in small batches
+    function leftPanel() {
+      var left = total - mastered, u = 'study.html?l=' + L + '&d=' + D + '&s=left&m=';
+      if (!left) return '';
+      return '<section class="panel review-all d-' + D + '"><div class="deck-ic">' + S.icon('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>') + '</div>' +
+        '<div class="ra-text"><b>Not mastered yet <span class="jp muted">未習得</span></b><span>' +
+        'All ' + left.toLocaleString() + ' ' + NOUN + ' you haven’t mastered, from every set. Browse them, or drill them 20 flashcards at a time.</span></div>' +
+        '<div class="ra-acts"><a class="btn btn-small" href="' + u + 'list">List</a>' +
+        '<a class="btn btn-small" href="' + u + 'skim" title="One at a time — mark the ones you already know">Browse</a>' +
+        '<a class="btn btn-small btn-primary" href="' + u + 'cards">Flashcards</a>' +
+        '<a class="btn btn-small" href="' + u + 'quiz">' + (D === 'kanji' ? 'Readings quiz' : 'Quiz') + '</a></div></section>';
     }
     main.innerHTML = headHtml +
       '<p>' + total.toLocaleString() + ' ' + NOUN + ' in ' + all.length + ' sets of ' + (total % size ? 'about ' : '') + size + ' · <b>' + mastered + '</b> mastered</p></div>' +
       (mastered >= total ? '<a class="btn btn-primary" href="study.html?l=' + L + '&d=' + D + '&s=all&m=quiz">Deck complete · Review quiz ' + S.icon(S.ICONS.arrow) + '</a>' : '<a class="btn btn-primary" href="study.html?l=' + L + '&d=' + D + '&s=' + next + '&m=list">' + (mastered ? 'Continue' : 'Start') + ' · Set ' + next + ' ' + S.icon(S.ICONS.arrow) + '</a>') + '</section>' +
-      reviewAll() + knowPanel() +
+      leftPanel() + reviewAll() + knowPanel() +
       '<label class="search">' + S.icon(S.ICONS.search) + '<input type="search" id="q" placeholder="Search this deck (Japanese or English)…" autocomplete="off"></label>' +
       '<div class="search-results" id="results"></div>' +
       '<h2 class="section-title">Sets <small>small groups — finish one, then move on</small></h2>' +

@@ -533,7 +533,7 @@
   /* recorded voice: every phrase the site reads was voiced ahead of time with VOICEVOX and packed into audio/p<N>.mp3;
      audio/i<c>.json maps a clip hash to [pack, offset, length] and the clip is fetched with a range request.
      A phrase without a recording (or no network / file://) is read by the browser voice instead. */
-  var AUDIO_V = 1793858664;                                                 // bump when audio/ is regenerated
+  var AUDIO_V = 1794722763;                                                 // bump when audio/ is regenerated
   var ttsOk = /^https?:$/.test(location.protocol);
   var player = null, shards = {}, clipUrls = {};
   function useTts() { return ttsOk && setting('tts') !== false; }

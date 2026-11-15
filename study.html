@@ -23,13 +23,16 @@
 (function () {
   var S = Shiori, P = S.params(), L = P.level, D = P.deck;
   // s=all: review the whole deck (the items you've studied) instead of one set
-  var ALL = new URLSearchParams(location.search).get('s') === 'all';
+  // s=left: everything in the deck you haven't mastered yet — list, browse, flashcards or quiz (o = where in the deck to pick up)
+  var QS = new URLSearchParams(location.search), SP = QS.get('s');
+  var LEFT = SP === 'left' || (SP === 'all' && P.mode === 'skim'), ALL = LEFT || SP === 'all';
+  var OFF = Math.max(0, parseInt(QS.get('o'), 10) || 0), CHUNK = { cards: 20, quiz: 10 };
   var MODES = [['list', 'List'], ['skim', 'Browse'], ['cards', 'Flashcards'], ['quiz', D === 'kanji' ? 'Readings quiz' : 'Quiz']].concat(D === 'kanji' ? [['compounds', 'Compounds']] : []);
-  if (ALL) MODES = MODES.slice(1);
+  if (LEFT) MODES = MODES.slice(0, 4); else if (ALL) MODES = MODES.slice(1);
   var MODE = MODES.some(function (m) { return m[0] === P.mode; }) ? P.mode : MODES[0][0];
   var DK = S.DECKS[D], main = document.getElementById('main');
   S.mount(L, L, D);
-  document.title = L.toUpperCase() + ' ' + DK.name + (ALL ? (MODE === 'skim' ? ' · Browse' : ' · Review all') : ' · Set ' + P.set) + ' | Nozomi';
+  document.title = L.toUpperCase() + ' ' + DK.name + (LEFT ? ' · Not mastered' : ALL ? ' · Review all' : ' · Set ' + P.set) + ' | Nozomi';
 
   var C = ShioriCards, H = C.H, shuffle = C.shuffle, sealFor = C.sealFor;
 
@@ -39,19 +42,27 @@
       main.innerHTML = '<div class="panel empty" style="margin-top:40px"><h2 class="jp">準備中</h2>' + L.toUpperCase() + ' ' + DK.name.toLowerCase() + ' is coming soon.</div>';
       return;
     }
-    var all = S.sets(items, D), n = all.length, k = ALL ? 'all' : Math.min(P.set, n), set;
-    var seen = [];
-    if (ALL && MODE === 'skim') set = items.filter(function (it) { return !S.itemState(it.id).m; });   // whole deck in order, not mastered yet
-    else if (ALL) {
+    var all = S.sets(items, D), n = all.length, k = LEFT ? 'left' : ALL ? 'all' : Math.min(P.set, n), set;
+    var seen = [], left = [], nextOff = 0;
+    if (LEFT) {
+      items.forEach(function (it, i) { if (!S.itemState(it.id).m) left.push(i); });   // deck order, not mastered yet
+      if (CHUNK[MODE]) {
+        // a small batch, starting where you left off; wraps round to the start of the deck
+        var pick = left.filter(function (i) { return i >= OFF; }).concat(left.filter(function (i) { return i < OFF; })).slice(0, CHUNK[MODE]);
+        set = pick.map(function (i) { return items[i]; });
+        nextOff = pick.length ? pick[pick.length - 1] + 1 : 0;
+        if (nextOff >= items.length) nextOff = 0;
+      } else set = left.map(function (i) { return items[i]; });
+    } else if (ALL) {
       seen = items.filter(function (it) { return S.itemState(it.id).t; });
       set = shuffle(seen.length ? seen : items).slice(0, MODE === 'cards' ? 50 : 20);
     } else { set = all[k - 1]; S.setLast({ l: L, d: D, s: k, m: MODE }); }
-    function url(kk, m) { return 'study.html?l=' + L + '&d=' + D + '&s=' + kk + '&m=' + (m || MODE); }
+    function url(kk, m, o) { return 'study.html?l=' + L + '&d=' + D + '&s=' + kk + '&m=' + (m || MODE) + (kk === 'left' && o ? '&o=' + o : ''); }
 
     var head = '<div class="study-head">' +
       '<div class="deck-ic d-' + D + '">' + S.icon(DK.icon) + '</div>' +
-      (ALL ? '<div><h1>' + (MODE === 'skim' ? 'Browse the deck <span class="jp muted" style="font-size:1.1rem">ざっと見る</span>' : 'Review all <span class="jp muted" style="font-size:1.1rem">総復習</span>') + '</h1>' +
-          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (MODE === 'skim' ? set.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet, in order' : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
+      (ALL ? '<div><h1>' + (LEFT ? 'Not mastered yet <span class="jp muted" style="font-size:1.1rem">未習得</span>' : 'Review all <span class="jp muted" style="font-size:1.1rem">総復習</span>') + '</h1>' +
+          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (LEFT ? left.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet' + (CHUNK[MODE] && set.length < left.length ? ' · ' + set.length + ' at a time' : ', in order') : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
           '<div class="set-nav"><a class="btn btn-small" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div>'
         : '<div><h1>Set ' + k + ' <span class="muted" style="font-size:1rem;font-family:var(--s-f-ui)">of ' + n + '</span></h1>' +
           '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + set.length + ' ' + H[D].noun + '</div></div>' +
@@ -64,12 +75,19 @@
           return '<a href="' + url(k, m[0]) + '"' + (m[0] === MODE ? ' class="on" aria-current="page"' : '') + '>' + m[1] + '</a>';
         }).join('') + '</nav></div>';
 
-    main.innerHTML = head + '<div id="body"></div>';
+    // bottom of a set page: step to the previous / next set in the same mode
+    var foot = ALL ? '' : '<nav class="set-foot" aria-label="Other sets">' +
+      (k > 1 ? '<a class="btn" href="' + url(k - 1) + '">' + S.icon(S.ICONS.left) + 'Set ' + (k - 1) + '</a>' : '<span></span>') +
+      '<a class="linkish" href="deck.html?l=' + L + '&d=' + D + '">All sets</a>' +
+      (k < n ? '<a class="btn" href="' + url(k + 1) + '">Set ' + (k + 1) + S.icon(S.ICONS.right) + '</a>' : '<span></span>') + '</nav>';
+    main.innerHTML = head + '<div id="body"></div>' + foot;
     var earned = 0;
     function pts() { return '<span class="pts-run" title="Points earned this session">+' + earned + '</span>'; }
     function setBonus() { if (ALL) return; var p = S.setProgress(L, D, k); if (p.mastered === p.total) earned += S.completeSet(L + D + k); }
     var body = document.getElementById('body');
-    if (MODE === 'list') renderList(); else if (MODE === 'skim') renderSkim(); else if (MODE === 'cards') renderCards(); else if (MODE === 'compounds') runCompounds(); else renderQuiz();
+    if (LEFT && !set.length && MODE !== 'list') body.innerHTML = '<div class="fc-stage"><div class="panel result"><div class="seal">完</div><h2>Everything here is mastered</h2>' +
+      '<div class="actions"><a class="btn btn-primary" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div></div></div>';
+    else if (MODE === 'list') renderList(); else if (MODE === 'skim') renderSkim(); else if (MODE === 'cards') renderCards(); else if (MODE === 'compounds') runCompounds(); else renderQuiz();
 
     /* ----- list ----- */
     function renderList() {
@@ -78,12 +96,15 @@
       body.innerHTML = '<div class="toolbar">' +
         '<button class="toggle" type="button" id="furiT" aria-pressed="' + furi + '"><span class="sw"></span>' + (D === 'kanji' ? 'Readings' : 'Furigana / readings') + '</button>' +
         '<span class="muted" style="font-size:.85rem">Turn off to test yourself · tap the speaker to listen</span>' +
-        '<span class="tb-right"><button class="btn btn-small" type="button" id="markSet"></button>' +
+        '<span class="tb-right">' + (LEFT ? '' : '<button class="btn btn-small" type="button" id="markSet"></button>') +
         '<a class="btn btn-primary btn-small" href="' + url(k, 'cards') + '">Start flashcards ' + S.icon(S.ICONS.arrow) + '</a></span></div>' +
-        '<div class="items" id="items"></div>';
-      var mb = document.getElementById('markSet'), allM = false;
+        '<div class="items" id="items"></div>' + (LEFT ? '<div style="text-align:center;margin:14px 0"><button class="btn" type="button" id="more" hidden></button></div>' : '');
+      var mb = document.getElementById('markSet') || document.createElement('button'), allM = false, shown = LEFT ? 60 : set.length, more = document.getElementById('more');
+      if (LEFT && !set.length) { document.getElementById('items').innerHTML = '<div class="panel empty"><h2 class="jp">完</h2>Everything in this deck is mastered.</div>'; return; }
+      if (more) more.onclick = function () { shown += 100; paint(); };
       function paint() {
-        document.getElementById('items').innerHTML = set.map(function (it) { return H[D].list(it, !!S.itemState(it.id).m); }).join('');
+        document.getElementById('items').innerHTML = set.slice(0, shown).map(function (it) { return H[D].list(it, !!S.itemState(it.id).m); }).join('');
+        if (more) { more.hidden = shown >= set.length; more.textContent = 'Show more (' + (set.length - shown).toLocaleString() + ' left)'; }
         allM = set.every(function (it) { return S.itemState(it.id).m; });
         mb.innerHTML = S.icon(S.ICONS.check) + (allM ? 'Unmark this set' : 'I know this whole set');
         mb.title = allM ? 'Take back every mastered mark in this set' : 'Mark every item in this set as mastered';
@@ -142,9 +163,9 @@
         body.innerHTML = '<div class="fc-stage"><div class="panel result"><div class="seal press">' + (later ? '良' : '優') + '</div>' +
           '<h2>Browse done</h2><div class="stats"><div><b>' + known + '</b><span>marked known</span></div><div><b>' + later + '</b><span>to learn</span></div></div>' +
           '<p class="muted" style="margin:0;max-width:440px;font-size:.88rem">Known items count as mastered now. Each comes back once in a few weeks for a quick check, so nothing slips.</p>' +
-          '<div class="actions">' + (later && !ALL ? '<a class="btn btn-primary" href="' + url(k, 'cards') + '">Learn the rest · flashcards</a>' : '') +
+          '<div class="actions">' + (later && (!ALL || LEFT) ? '<a class="btn btn-primary" href="' + url(k, 'cards') + '">Learn the rest · flashcards</a>' : '') +
           (!ALL && k < n ? '<a class="btn' + (later ? '' : ' btn-primary') + '" href="' + url(k + 1, 'skim') + '">Browse next set ' + S.icon(S.ICONS.arrow) + '</a>' : '') +
-          '<a class="btn' + (ALL ? ' btn-primary' : '') + '" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div></div></div>';
+          '<a class="btn' + (ALL && !(LEFT && later) ? ' btn-primary' : '') + '" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div></div></div>';
       }
       document.onkeydown = function (e) {
         if (e.target.tagName === 'INPUT' || pos >= set.length) return;
@@ -280,9 +301,10 @@
         '<h2>' + S.esc(title) + '</h2>' +
         '<div class="stats">' + stats.map(function (s) { return '<div><b>' + s[0] + '</b><span>' + s[1] + '</span></div>'; }).join('') + '</div>' +
         rewardHtml(earned) +
-        '<div class="actions"><a class="btn" href="' + url(k) + '">Again</a>' +
+        '<div class="actions"><a class="btn" href="' + url(k, MODE, OFF) + '">Again</a>' +
+        (LEFT ? '<a class="btn btn-primary" href="' + url(k, MODE, nextOff) + '">Next ' + CHUNK[MODE] + ' not mastered ' + S.icon(S.ICONS.arrow) + '</a>' : '') +
         (MODE === 'cards' ? '<a class="btn" href="' + url(k, 'quiz') + '">' + (ALL ? 'Quiz these' : 'Quiz this set') + '</a>' : '<a class="btn" href="' + url(k, 'cards') + '">Flashcards</a>') +
-        (k < n ? '<a class="btn btn-primary" href="' + url(k + 1, 'list') + '">Next set ' + S.icon(S.ICONS.arrow) + '</a>' : '<a class="btn btn-primary" href="deck.html?l=' + L + '&d=' + D + '">All sets</a>') +
+        (LEFT ? '<a class="btn" href="deck.html?l=' + L + '&d=' + D + '">All sets</a>' : k < n ? '<a class="btn btn-primary" href="' + url(k + 1, 'list') + '">Next set ' + S.icon(S.ICONS.arrow) + '</a>' : '<a class="btn btn-primary" href="deck.html?l=' + L + '&d=' + D + '">All sets</a>') +
         '</div></div></div>';
     }
   });
