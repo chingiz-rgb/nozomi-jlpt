@@ -503,7 +503,7 @@
   // one main voice, plus separate voices for the women (F), men (M) and narrator (N) in listening dialogues
   // Only "natural" voices are used for dialogue (Google, Edge's Online/Natural voices, Apple's Kyoko/O-ren …): the old
   // desktop voices (Ayumi, Ichiro …) sound robotic. With one natural voice, the man is that voice at a lower pitch.
-  var voice = null, VOICES = { F: null, M: null, N: null }, TUNE = { F: {}, M: {}, N: {} };
+  var voice = null, enVoice = null, VOICES = { F: null, M: null, N: null }, TUNE = { F: {}, M: {}, N: {} };
   var MALE = /ichiro|keita|kenji|otoya|daichi|naoki|takumi|hattori|\bmale/i, NATURAL = /natural|online|google|kyoko|o-ren|nanami|siri|neural|premium|enhanced/i;
   function pickVoice() {
     if (!('speechSynthesis' in window)) return;
@@ -518,6 +518,11 @@
     TUNE.M = m[0] ? {} : { pitch: 0.72, rate: 0.97 };                 // same voice as the woman: lower and a touch slower
     TUNE.N = VOICES.N === VOICES.F ? { pitch: 0.95, rate: 0.94 } : { rate: 0.96 };   // calm announcer pace
     function score(v) { return (NATURAL.test(v.name) ? 4 : 0) + (v.localService ? 0 : 1); }
+    // English (Listen mode reads the meanings and translations): a natural US/UK voice if there is one
+    var en = speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
+    en.sort(function (a, b) { return enScore(b) - enScore(a); });
+    enVoice = en[0] || null;
+    function enScore(v) { return score(v) * 2 + (/en[-_]US/i.test(v.lang) ? 2 : /en[-_]GB/i.test(v.lang) ? 1 : 0); }
   }
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function canSpeak() { return 'speechSynthesis' in window || /^https?:$/.test(location.protocol); }
@@ -525,6 +530,7 @@
   // listening (practice + mock tests) always plays at the level's own speed, like the real exam — the speed setting
   // is only for cards and reading. Values are in the same units as the setting (0.9 = recorded speed).
   var LISTEN_RATE = { n5: 0.77, n4: 0.81, n3: 0.86, n2: 0.9, n1: 0.95 };
+  function sayableEn(t) { return String(t || '').replace(/[〜～~]/g, '').replace(/\s*[\/;；]\s*/g, ', ').replace(/[()]/g, '').trim(); }
   function sayable(t) { return String(t || '').replace(/[〜～\-]/g, '').replace(/\s*[\/／;；]\s*/g, '、').replace(/[()（）]/g, '').trim(); }
   var utters = [], speakToken = 0;                         // kept referenced: Chrome drops utterances that get garbage-collected
   // text: a string, an array, or parts joined with "|" — each part is read in turn with a short pause.
@@ -616,16 +622,17 @@
     opts = opts || {};
     if (!canSpeak() || !text) return Promise.resolve();
     var parts = (Array.isArray(text) ? text : String(text).split('|')).map(function (p) {
-      return typeof p === 'object' ? { t: sayable(p.t), sp: p.sp } : { t: sayable(p) };
+      return typeof p === 'object' ? (p.en ? { t: sayableEn(p.t), en: true } : { t: sayable(p.t), sp: p.sp }) : { t: sayable(p) };
     }).filter(function (p) { return p.t; });
     if (!parts.length) return Promise.resolve();
-    if (useTts()) {
+    if (useTts() && !parts.some(function (p) { return p.en; })) {      // English is never recorded: browser voice
       var token = ++speakToken;
       if ('speechSynthesis' in window) speechSynthesis.cancel();
       if (player) { player.pause(); if (player.onended) player.onended(); }  // the cut-off call's promise resolves
       Array.prototype.forEach.call(document.querySelectorAll('.speaking'), function (x) { x.classList.remove('speaking'); });
       return speakTts(parts, btn, opts, token);
     }
+    if (player && !player.paused) { player.pause(); if (player.onended) player.onended(); }   // a recorded clip still playing
     return speakBrowser(parts, btn, opts);
   }
   function speakBrowser(parts, btn, opts) {
@@ -640,7 +647,8 @@
         var rate = opts.rate || setting('rate') || 0.9, started = false;
         utters = parts.map(function (p) {
           var u = new SpeechSynthesisUtterance(p.t), v = p.sp ? VOICES[p.sp] || voice : voice, tn = p.sp ? TUNE[p.sp] : {};
-          u.lang = 'ja-JP'; u.rate = rate * (tn.rate || 1); u.pitch = tn.pitch || 1; if (v) u.voice = v;
+          if (p.en) { v = enVoice; tn = { rate: 1.08 }; }
+          u.lang = p.en ? (v ? v.lang : 'en-US') : 'ja-JP'; u.rate = rate * (tn.rate || 1); u.pitch = tn.pitch || 1; if (v) u.voice = v;
           return u;
         });
         utters.forEach(function (u, i) { u.onstart = function () { started = true; if (opts.onpart) opts.onpart(i); }; });

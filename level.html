@@ -58,6 +58,7 @@
         '<div class="bar"><i style="width:' + (m / n * 100) + '%"></i></div>' +
         '<div class="acts">' + (m >= n ? '<a class="btn btn-primary" href="study.html?l=' + L + '&d=' + d + '&s=all&m=quiz">Review quiz</a>' : '<a class="btn btn-primary" href="study.html?l=' + L + '&d=' + d + '&s=' + next + '&m=list">' + (m ? 'Continue' : 'Start') + ' · Set ' + next + '</a>') +
         '<a class="btn" href="study.html?l=' + L + '&d=' + d + '&s=left&m=cards" title="Flashcards, list or browse of everything you haven’t mastered yet">Not mastered</a>' +
+        (d === 'kanji' ? '' : '<a class="btn" href="study.html?l=' + L + '&d=' + d + '&s=deck&m=listen" title="Hands-free: the whole deck read aloud with English, on loop">Listen</a>') +
         '<a class="btn" href="deck.html?l=' + L + '&d=' + d + '">All sets</a></div></div>';
     }).join('') + '</section>' + exam() + knowPanel();
 

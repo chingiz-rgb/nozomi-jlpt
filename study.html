@@ -25,14 +25,17 @@
   // s=all: review the whole deck (the items you've studied) instead of one set
   // s=left: everything in the deck you haven't mastered yet — list, browse, flashcards or quiz (o = where in the deck to pick up)
   var QS = new URLSearchParams(location.search), SP = QS.get('s');
-  var LEFT = SP === 'left' || (SP === 'all' && P.mode === 'skim'), ALL = LEFT || SP === 'all';
+  // s=deck: the whole deck in order, for Listen (hands-free, loops)
+  var LEFT = SP === 'left' || (SP === 'all' && P.mode === 'skim'), WHOLE = SP === 'deck' && D !== 'kanji', ALL = LEFT || WHOLE || SP === 'all';
   var OFF = Math.max(0, parseInt(QS.get('o'), 10) || 0), CHUNK = { cards: 20, quiz: 10 };
   var MODES = [['list', 'List'], ['skim', 'Browse'], ['cards', 'Flashcards'], ['quiz', D === 'kanji' ? 'Readings quiz' : 'Quiz']].concat(D === 'kanji' ? [['compounds', 'Compounds']] : []);
   if (LEFT) MODES = MODES.slice(0, 4); else if (ALL) MODES = MODES.slice(1);
+  if (D !== 'kanji') MODES.push(['listen', 'Listen']);                  // hands-free: reads word, meaning, example + translation on loop
+  if (WHOLE) MODES = [['listen', 'Listen']];
   var MODE = MODES.some(function (m) { return m[0] === P.mode; }) ? P.mode : MODES[0][0];
   var DK = S.DECKS[D], main = document.getElementById('main');
   S.mount(L, L, D);
-  document.title = L.toUpperCase() + ' ' + DK.name + (LEFT ? ' · Not mastered' : ALL ? ' · Review all' : ' · Set ' + P.set) + ' | Nozomi';
+  document.title = L.toUpperCase() + ' ' + DK.name + (WHOLE ? ' · Listen' : LEFT ? ' · Not mastered' : ALL ? ' · Review all' : ' · Set ' + P.set) + ' | Nozomi';
 
   var C = ShioriCards, H = C.H, shuffle = C.shuffle, sealFor = C.sealFor;
 
@@ -42,9 +45,10 @@
       main.innerHTML = '<div class="panel empty" style="margin-top:40px"><h2 class="jp">準備中</h2>' + L.toUpperCase() + ' ' + DK.name.toLowerCase() + ' is coming soon.</div>';
       return;
     }
-    var all = S.sets(items, D), n = all.length, k = LEFT ? 'left' : ALL ? 'all' : Math.min(P.set, n), set;
+    var all = S.sets(items, D), n = all.length, k = WHOLE ? 'deck' : LEFT ? 'left' : ALL ? 'all' : Math.min(P.set, n), set;
     var seen = [], left = [], nextOff = 0;
-    if (LEFT) {
+    if (WHOLE) set = items;
+    else if (LEFT) {
       items.forEach(function (it, i) { if (!S.itemState(it.id).m) left.push(i); });   // deck order, not mastered yet
       if (CHUNK[MODE]) {
         // a small batch, starting where you left off; wraps round to the start of the deck
@@ -53,6 +57,9 @@
         nextOff = pick.length ? pick[pick.length - 1] + 1 : 0;
         if (nextOff >= items.length) nextOff = 0;
       } else set = left.map(function (i) { return items[i]; });
+    } else if (ALL && MODE === 'listen') {
+      seen = items.filter(function (it) { return S.itemState(it.id).t; });
+      set = seen.length ? seen : items;                                       // everything studied, in deck order
     } else if (ALL) {
       seen = items.filter(function (it) { return S.itemState(it.id).t; });
       set = shuffle(seen.length ? seen : items).slice(0, MODE === 'cards' ? 50 : 20);
@@ -61,8 +68,8 @@
 
     var head = '<div class="study-head">' +
       '<div class="deck-ic d-' + D + '">' + S.icon(DK.icon) + '</div>' +
-      (ALL ? '<div><h1>' + (LEFT ? 'Not mastered yet <span class="jp muted" style="font-size:1.1rem">未習得</span>' : 'Review all <span class="jp muted" style="font-size:1.1rem">総復習</span>') + '</h1>' +
-          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (LEFT ? left.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet' + (CHUNK[MODE] && set.length < left.length ? ' · ' + set.length + ' at a time' : ', in order') : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
+      (ALL ? '<div><h1>' + (WHOLE ? 'Listen <span class="jp muted" style="font-size:1.1rem">聞き流し</span>' : LEFT ? 'Not mastered yet <span class="jp muted" style="font-size:1.1rem">未習得</span>' : 'Review all <span class="jp muted" style="font-size:1.1rem">総復習</span>') + '</h1>' +
+          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (WHOLE ? 'all ' + set.length.toLocaleString() + ' ' + H[D].noun + ', in order, on loop' : MODE === 'listen' && !LEFT ? set.length.toLocaleString() + ' ' + H[D].noun + (seen.length ? ' you’ve studied' : '') + ', in order' : LEFT ? left.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet' + (CHUNK[MODE] && set.length < left.length ? ' · ' + set.length + ' at a time' : ', in order') : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
           '<div class="set-nav"><a class="btn btn-small" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div>'
         : '<div><h1>Set ' + k + ' <span class="muted" style="font-size:1rem;font-family:var(--s-f-ui)">of ' + n + '</span></h1>' +
           '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + set.length + ' ' + H[D].noun + '</div></div>' +
@@ -87,6 +94,7 @@
     var body = document.getElementById('body');
     if (LEFT && !set.length && MODE !== 'list') body.innerHTML = '<div class="fc-stage"><div class="panel result"><div class="seal">完</div><h2>Everything here is mastered</h2>' +
       '<div class="actions"><a class="btn btn-primary" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div></div></div>';
+    else if (MODE === 'listen') renderListen();
     else if (MODE === 'list') renderList(); else if (MODE === 'skim') renderSkim(); else if (MODE === 'cards') renderCards(); else if (MODE === 'compounds') runCompounds(); else renderQuiz();
 
     /* ----- list ----- */
@@ -174,6 +182,121 @@
         else if (e.key === 'Backspace') { e.preventDefault(); undo(); }
       };
       draw();
+    }
+
+    /* ----- listen: hands-free — reads each item (Japanese, then English) and moves on by itself, looping ----- */
+    function renderListen() {
+      if (!set.length) {
+        body.innerHTML = '<div class="fc-stage"><div class="panel result"><div class="seal">完</div><h2>Nothing to play here</h2>' +
+          '<div class="actions"><a class="btn btn-primary" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div></div></div>';
+        return;
+      }
+      var KEY = 'shiori_listen_' + L + '_' + D + '_' + k, pos = 0, playing = false, run = 0, wake = null, cur = -1;
+      try { pos = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
+      if (pos >= set.length || pos < 0) pos = 0;
+      function opt(name, def) { var v = S.setting(name); return v === undefined ? def : v; }
+      var GAPS = [['short', 'Short', 0.6], ['normal', 'Normal', 1.5], ['long', 'Long', 3]];
+      function gapSecs() { var g = opt('lsGap', 'normal'); return (GAPS.filter(function (x) { return x[0] === g; })[0] || GAPS[1])[2]; }
+      function save() { try { localStorage.setItem(KEY, pos); } catch (e) {} }
+
+      // what gets read, in order; seg = which line on the card lights up
+      function segs(it) {
+        var en = opt('lsEn', true), ex = opt('lsEx', true), out = [];
+        if (D === 'vocab') {
+          out.push({ t: it.r || it.w, seg: 'w' });
+          if (en) out.push({ t: it.m, en: true, seg: 'm' });
+          if (ex && it.ex) { out.push({ t: S.plain(it.ex.ja), seg: 'x0' }); if (en) out.push({ t: it.ex.en, en: true, seg: 'e0' }); }
+        } else {
+          out.push({ t: S.kana(it.pattern), seg: 'w' });
+          if (en) out.push({ t: it.meaning, en: true, seg: 'm' });
+          if (ex) (it.examples || []).slice(0, 2).forEach(function (e, i) {
+            out.push({ t: S.plain(e.ja), seg: 'x' + i }); if (en) out.push({ t: e.en, en: true, seg: 'e' + i });
+          });
+        }
+        return out;
+      }
+      function card(it) {
+        var exs = D === 'vocab' ? (it.ex ? [it.ex] : []) : (it.examples || []).slice(0, 2);
+        return '<div class="fc skim-card ls-card"><span class="fc-tag">' + (S.itemState(it.id).m ? 'Mastered' : DK.name) + '</span>' +
+          '<div class="ls-line" data-seg="w">' + (D === 'vocab' ? '<div class="small-glyph">' + C.wordHtml(it) + '</div>' + (it.r ? '<div class="big-reading">' + S.esc(it.r) + '</div>' : '')
+                                                       : '<div class="g-pattern">' + S.ruby(it.pattern) + '</div>') + '</div>' +
+          '<div class="ls-line big-meaning" data-seg="m">' + S.esc(D === 'vocab' ? it.m : it.meaning) + '</div>' +
+          exs.map(function (e, i) {
+            return '<div class="ls-ex"><div class="ls-line ja tap" data-seg="x' + i + '">' + S.ruby(e.ja) + '</div><div class="ls-line en" data-seg="e' + i + '">' + S.esc(e.en) + '</div></div>';
+          }).join('') + '</div>';
+      }
+      function seg(name, list, cur) {
+        return '<div class="seg" role="group">' + list.map(function (o) {
+          return '<button type="button" data-' + name + '="' + o[0] + '"' + (String(o[0]) === String(cur) ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + o[1] + '</button>';
+        }).join('') + '</div>';
+      }
+      function tog(id, label, on) { return '<button class="toggle" type="button" id="' + id + '" aria-pressed="' + on + '"><span class="sw"></span>' + label + '</button>'; }
+      function paint() {
+        var it = set[pos];
+        body.innerHTML = '<div class="fc-stage">' +
+          '<div class="fc-progress"><span>' + (pos + 1).toLocaleString() + ' / ' + set.length.toLocaleString() + '</span><div class="bar"><i style="width:' + ((pos + 1) / set.length * 100) + '%"></i></div>' +
+            '<span>' + (opt('lsLoop', true) ? 'Loop' : 'Once') + '</span></div>' +
+          card(it) +
+          '<div class="ls-ctrl">' +
+            '<button class="icon-btn" type="button" id="lsPrev" title="Previous" aria-label="Previous">' + S.icon(S.ICONS.left) + '</button>' +
+            '<button class="btn btn-primary ls-play" type="button" id="lsPlay">' + S.icon(playing ? '<path d="M8 5v14M16 5v14"/>' : '<path d="M7 4.5v15l12-7.5z"/>') + (playing ? 'Pause' : (pos ? 'Resume' : 'Play')) + '</button>' +
+            '<button class="icon-btn" type="button" id="lsNext" title="Next" aria-label="Next">' + S.icon(S.ICONS.right) + '</button></div>' +
+          (set.length > 1 ? '<input class="ls-seek" type="range" id="lsSeek" min="1" max="' + set.length + '" value="' + (pos + 1) + '" aria-label="Jump to item">' : '') +
+          '<div class="ls-opts">' + tog('lsEn', 'English', opt('lsEn', true)) + tog('lsEx', 'Examples', opt('lsEx', true)) + tog('lsLoop', 'Loop', opt('lsLoop', true)) +
+            '<span class="ls-gap"><span class="muted">Pause</span>' + seg('gap', GAPS, opt('lsGap', 'normal')) + '</span></div>' +
+          '<div class="keys"><kbd>Space</kbd> play / pause · <kbd>←</kbd><kbd>→</kbd> previous / next' +
+            (S.canSpeak() ? '' : ' · <b>This browser can’t speak</b>') +
+            (WHOLE ? '' : ' · <a class="linkish" href="study.html?l=' + L + '&d=' + D + '&s=deck&m=listen">Listen to the whole deck</a>') + '</div></div>';
+        cur = -1;
+        document.getElementById('lsPlay').onclick = function () { playing ? pause() : play(); };
+        document.getElementById('lsPrev').onclick = function () { go(pos - 1); };
+        document.getElementById('lsNext').onclick = function () { go(pos + 1); };
+        var sk = document.getElementById('lsSeek');
+        if (sk) { sk.oninput = function () { document.querySelector('.fc-progress span').textContent = sk.value + ' / ' + set.length.toLocaleString(); }; sk.onchange = function () { go(sk.value - 1); }; }
+        ['lsEn', 'lsEx', 'lsLoop'].forEach(function (id) {
+          document.getElementById(id).onclick = function () { S.setting(id, !opt(id, true)); restart(); };
+        });
+        Array.prototype.forEach.call(body.querySelectorAll('[data-gap]'), function (b) { b.onclick = function () { S.setting('lsGap', b.dataset.gap); paint(); }; });
+      }
+      function light(name) {
+        Array.prototype.forEach.call(body.querySelectorAll('.ls-line'), function (el) { el.classList.toggle('on', el.dataset.seg === name); });
+      }
+      // read one item, then the next (stops as soon as run changes: pause, skip, leaving the page)
+      function playItem(my) {
+        var list = segs(set[pos]), i = 0;
+        (function next() {
+          if (my !== run) return;
+          if (i >= list.length) { light(''); return setTimeout(function () { if (my === run) advance(my); }, gapSecs() * 1000); }
+          var p = list[i++], t0 = Date.now();
+          light(p.seg);
+          S.speak(p.en ? [{ t: p.t, en: true }] : p.t).then(function () {
+            if (my !== run) return;
+            setTimeout(next, Math.max(350, 600 - (Date.now() - t0)));          // a beat between lines (and no busy loop if speech fails)
+          });
+        })();
+      }
+      function advance(my) {
+        if (pos + 1 >= set.length && !opt('lsLoop', true)) { pos = 0; save(); pause(); return; }
+        pos = (pos + 1) % set.length; save(); paint(); playItem(my);
+      }
+      function play() { playing = true; lock(true); paint(); playItem(++run); }
+      function pause() { playing = false; run++; S.stopSpeaking(); lock(false); paint(); }
+      function restart() { run++; S.stopSpeaking(); paint(); if (playing) playItem(++run); }
+      function go(i) { pos = (i + set.length) % set.length; save(); restart(); }
+      // keep the screen on while playing: phones stop the voice when they lock
+      function lock(on) {
+        if (!on) { if (wake) wake.release().catch(function () {}); wake = null; return; }
+        if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(function (w) { wake = w; w.addEventListener('release', function () { if (wake === w) wake = null; }); }).catch(function () {});
+      }
+      document.addEventListener('visibilitychange', function () { if (playing && document.visibilityState === 'visible') lock(true); });
+      window.addEventListener('pagehide', function () { run++; S.stopSpeaking(); });
+      document.onkeydown = function (e) {
+        if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+        if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); go(pos + 1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); go(pos - 1); }
+      };
+      paint();
     }
 
     /* ----- flashcards ----- */

@@ -525,3 +525,15 @@ span[data-say]:hover { background: var(--s-ai-soft); }
 .rd-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .rd-en { padding: 16px 20px; font-size: .92rem; color: var(--s-ink-soft); white-space: pre-wrap; }
 .deck .acts .btn { padding: 8px 14px; min-height: 40px; font-size: .88rem; }
+/* listen: hands-free player — the line being read lights up */
+.ls-card { cursor: default; }
+.ls-card .ls-line { border-radius: 10px; padding: 2px 8px; margin: 0 -8px; transition: background .25s, color .25s; }
+.ls-card .ls-line.on { background: var(--s-shu-soft); }
+.ls-card .ls-ex { margin-top: 14px; text-align: left; display: grid; gap: 4px; }
+.ls-card .ls-ex .ja { font-size: 1.08rem; }
+.ls-card .ls-ex .en { color: var(--s-ink-soft); font-size: .92rem; }
+.ls-ctrl { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 16px 0 10px; }
+.ls-ctrl .ls-play { min-width: 140px; justify-content: center; }
+.ls-seek { width: 100%; accent-color: var(--s-ai-deep); margin: 4px 0 12px; }
+.ls-opts { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center; }
+.ls-gap { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; }
