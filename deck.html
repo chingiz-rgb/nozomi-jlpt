@@ -47,15 +47,17 @@
         '<a class="btn btn-small btn-primary" href="' + u + 'quiz">' + (D === 'kanji' ? 'Readings quiz' : 'Quiz') + '</a>' +
         (D === 'kanji' ? '<a class="btn btn-small" href="' + u + 'compounds">Compounds</a>' : '') + '</div></section>';
     }
-    // hands-free: the deck read aloud in order, Japanese then English, on loop
+    // the whole deck at once: shuffled browse / flashcards (20 at a time), or hands-free listening in order
     function listenPanel() {
-      if (D === 'kanji') return '';
-      var u = 'study.html?l=' + L + '&d=' + D + '&s=';
-      return '<section class="panel review-all d-' + D + '"><div class="deck-ic">' + S.icon('<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>') + '</div>' +
-        '<div class="ra-text"><b>Listen <span class="jp muted">聞き流し</span></b><span>' +
-        'Plays every ' + (D === 'vocab' ? 'word with its meaning, an example sentence and its English translation' : 'grammar point with its meaning and example sentences in Japanese and English') + ', one after another, on loop. Hands-free — good for commuting.</span></div>' +
-        '<div class="ra-acts"><a class="btn btn-small btn-primary" href="' + u + 'deck&m=listen">Whole deck</a>' +
-        (total - mastered ? '<a class="btn btn-small" href="' + u + 'left&m=listen">Not mastered</a>' : '') + '</div></section>';
+      var u = 'study.html?l=' + L + '&d=' + D + '&s=deck&m=';
+      return '<section class="panel review-all d-' + D + '"><div class="deck-ic">' + S.icon('<path d="M4 7h16M4 12h16M4 17h10"/><path d="M17 15l3 2-3 2"/>') + '</div>' +
+        '<div class="ra-text"><b>Whole deck <span class="jp muted">全部</span></b><span>' +
+        'All ' + total.toLocaleString() + ' ' + NOUN + ' shuffled — browse them or go through flashcards 20 at a time' +
+        (D === 'kanji' ? '.' : ', or Listen: each ' + (D === 'vocab' ? 'word, meaning, example and its translation' : 'pattern, meaning and examples with translations') + ' read aloud, on loop. Hands-free, good for commuting.') + '</span></div>' +
+        '<div class="ra-acts"><a class="btn btn-small" href="' + u + 'skim">Browse</a>' +
+        '<a class="btn btn-small' + (D === 'kanji' ? ' btn-primary' : '') + '" href="' + u + 'cards">Flashcards</a>' +
+        (D === 'kanji' ? '' : '<a class="btn btn-small btn-primary" href="' + u + 'listen">Listen</a>' +
+          (total - mastered ? '<a class="btn btn-small" href="study.html?l=' + L + '&d=' + D + '&s=left&m=listen" title="Listen to only what you haven’t mastered">Listen · not mastered</a>' : '')) + '</div></section>';
     }
     // everything not mastered yet, across all sets: list it, browse it, or drill it in small batches
     function leftPanel() {
