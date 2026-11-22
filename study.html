@@ -51,14 +51,20 @@
     // flashcards / browse over the whole deck go through one shuffled order, kept until a full pass is done,
     // so "next 20" never repeats a card before you've seen them all (o = position in that order)
     var OKEY = 'shiori_order_' + L + '_' + D, order = null;
-    if (SHUF && (WHOLE || LEFT)) {
+    if (SHUF && WHOLE) {
       try { order = JSON.parse(localStorage.getItem(OKEY)); } catch (e) {}
       if (!order || order.length !== items.length) order = null;
       if (!order) { order = shuffle(items.map(function (x, i) { return i; })); try { localStorage.setItem(OKEY, JSON.stringify(order)); } catch (e) {} }
     }
-    if (WHOLE || LEFT) {
+    if (LEFT) {
+      // everything not mastered yet: flashcards / browse go through all of it, freshly shuffled every time;
+      // the quiz takes a random 10; the list stays in deck order
+      left = items.filter(function (it) { return !S.itemState(it.id).m; });
+      set = MODE === 'list' ? left : shuffle(left);
+      if (MODE === 'quiz') set = set.slice(0, CHUNK.quiz);
+    } else if (WHOLE) {
       var seq = order || items.map(function (x, i) { return i; });                 // positions → deck index
-      seq.forEach(function (ix, p) { if (WHOLE || !S.itemState(items[ix].id).m) left.push(p); });
+      seq.forEach(function (ix, p) { left.push(p); });
       if (CHUNK[MODE]) {
         // a small batch, starting where you left off; wraps round to the start
         var pick = left.filter(function (p) { return p >= OFF; }).concat(left.filter(function (p) { return p < OFF; })).slice(0, CHUNK[MODE]);
@@ -85,7 +91,7 @@
     var head = '<div class="study-head">' +
       '<div class="deck-ic d-' + D + '">' + S.icon(DK.icon) + '</div>' +
       (ALL ? '<div><h1>' + (WHOLE ? (MODE === 'listen' ? 'Listen <span class="jp muted" style="font-size:1.1rem">聞き流し</span>' : 'Whole deck <span class="jp muted" style="font-size:1.1rem">全部</span>') : LEFT ? 'Not mastered yet <span class="jp muted" style="font-size:1.1rem">未習得</span>' : 'Review all <span class="jp muted" style="font-size:1.1rem">総復習</span>') + '</h1>' +
-          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (WHOLE ? 'all ' + items.length.toLocaleString() + ' ' + H[D].noun + (MODE === 'listen' ? ', on loop' : MODE === 'cards' ? ', shuffled · ' + set.length + ' at a time' : ', shuffled') : MODE === 'listen' && !LEFT ? set.length.toLocaleString() + ' ' + H[D].noun + (seen.length ? ' you’ve studied' : '') : LEFT ? left.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet' + (CHUNK[MODE] && set.length < left.length ? ' · ' + set.length + ' at a time' : '') + (SHUF ? ', shuffled' : MODE === 'listen' ? '' : ', in order') : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
+          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (WHOLE ? 'all ' + items.length.toLocaleString() + ' ' + H[D].noun + (MODE === 'listen' ? ', on loop' : MODE === 'cards' ? ', shuffled · ' + set.length + ' at a time' : ', shuffled') : MODE === 'listen' && !LEFT ? set.length.toLocaleString() + ' ' + H[D].noun + (seen.length ? ' you’ve studied' : '') : LEFT ? left.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet' + (CHUNK[MODE] && set.length < left.length ? ' · ' + set.length + ' at a time' : '') + (MODE === 'list' ? ', in order' : MODE === 'quiz' ? ', random' : ', shuffled') : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
           '<div class="set-nav"><a class="btn btn-small" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div>'
         : '<div><h1>Set ' + k + ' <span class="muted" style="font-size:1rem;font-family:var(--s-f-ui)">of ' + n + '</span></h1>' +
           '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + set.length + ' ' + H[D].noun + '</div></div>' +
@@ -465,7 +471,8 @@
         '<div class="stats">' + stats.map(function (s) { return '<div><b>' + s[0] + '</b><span>' + s[1] + '</span></div>'; }).join('') + '</div>' +
         rewardHtml(earned) +
         '<div class="actions"><a class="btn" href="' + url(k, MODE, OFF) + '">Again</a>' +
-        (LEFT || WHOLE ? '<a class="btn btn-primary" href="' + url(k, MODE, nextOff) + '">Next ' + CHUNK[MODE] + (LEFT ? ' not mastered ' : ' ') + S.icon(S.ICONS.arrow) + '</a>' : '') +
+        (WHOLE ? '<a class="btn btn-primary" href="' + url(k, MODE, nextOff) + '">Next ' + CHUNK[MODE] + ' ' + S.icon(S.ICONS.arrow) + '</a>' : '') +
+        (LEFT && MODE === 'quiz' ? '<a class="btn btn-primary" href="' + url(k, MODE) + '">Another ' + CHUNK.quiz + ' not mastered ' + S.icon(S.ICONS.arrow) + '</a>' : '') +
         (WHOLE ? '' : MODE === 'cards' ? '<a class="btn" href="' + url(k, 'quiz') + '">' + (ALL ? 'Quiz these' : 'Quiz this set') + '</a>' : '<a class="btn" href="' + url(k, 'cards') + '">Flashcards</a>') +
         (LEFT || WHOLE ? '<a class="btn" href="deck.html?l=' + L + '&d=' + D + '">All sets</a>' : k < n ? '<a class="btn btn-primary" href="' + url(k + 1, 'list') + '">Next set ' + S.icon(S.ICONS.arrow) + '</a>' : '<a class="btn btn-primary" href="deck.html?l=' + L + '&d=' + D + '">All sets</a>') +
         '</div></div></div>';
