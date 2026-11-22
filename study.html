@@ -85,7 +85,7 @@
     var head = '<div class="study-head">' +
       '<div class="deck-ic d-' + D + '">' + S.icon(DK.icon) + '</div>' +
       (ALL ? '<div><h1>' + (WHOLE ? (MODE === 'listen' ? 'Listen <span class="jp muted" style="font-size:1.1rem">聞き流し</span>' : 'Whole deck <span class="jp muted" style="font-size:1.1rem">全部</span>') : LEFT ? 'Not mastered yet <span class="jp muted" style="font-size:1.1rem">未習得</span>' : 'Review all <span class="jp muted" style="font-size:1.1rem">総復習</span>') + '</h1>' +
-          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (WHOLE ? 'all ' + items.length.toLocaleString() + ' ' + H[D].noun + (MODE === 'listen' ? ', in order, on loop' : MODE === 'cards' ? ', shuffled · ' + set.length + ' at a time' : ', shuffled') : MODE === 'listen' && !LEFT ? set.length.toLocaleString() + ' ' + H[D].noun + (seen.length ? ' you’ve studied' : '') + ', in order' : LEFT ? left.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet' + (CHUNK[MODE] && set.length < left.length ? ' · ' + set.length + ' at a time' : '') + (SHUF ? ', shuffled' : ', in order') : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
+          '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + (WHOLE ? 'all ' + items.length.toLocaleString() + ' ' + H[D].noun + (MODE === 'listen' ? ', on loop' : MODE === 'cards' ? ', shuffled · ' + set.length + ' at a time' : ', shuffled') : MODE === 'listen' && !LEFT ? set.length.toLocaleString() + ' ' + H[D].noun + (seen.length ? ' you’ve studied' : '') : LEFT ? left.length.toLocaleString() + ' ' + H[D].noun + ' not mastered yet' + (CHUNK[MODE] && set.length < left.length ? ' · ' + set.length + ' at a time' : '') + (SHUF ? ', shuffled' : MODE === 'listen' ? '' : ', in order') : set.length + ' random ' + H[D].noun + (seen.length ? ' you’ve studied' : '')) + '</div></div>' +
           '<div class="set-nav"><a class="btn btn-small" href="deck.html?l=' + L + '&d=' + D + '">All sets</a></div>'
         : '<div><h1>Set ' + k + ' <span class="muted" style="font-size:1rem;font-family:var(--s-f-ui)">of ' + n + '</span></h1>' +
           '<div class="muted" style="font-size:.88rem">' + L.toUpperCase() + ' · ' + DK.name + ' · ' + set.length + ' ' + H[D].noun + '</div></div>' +
@@ -210,6 +210,20 @@
       var KEY = 'shiori_listen_' + L + '_' + D + '_' + k, pos = 0, playing = false, run = 0, wake = null, cur = -1;
       try { pos = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
       if (pos >= set.length || pos < 0) pos = 0;
+      // play order: deck order, or a shuffled order (kept, so a reload carries on) — pos is a position in ord
+      var OKEY = KEY + '_o', ord = null;
+      function ident() { return set.map(function (x, i) { return i; }); }
+      function newShuffle(first) {
+        var o = shuffle(ident());
+        if (first != null) { o.splice(o.indexOf(first), 1); o.unshift(first); }
+        try { localStorage.setItem(OKEY, JSON.stringify(o)); } catch (e) {}
+        return o;
+      }
+      if (opt('lsShuf', false)) {
+        try { ord = JSON.parse(localStorage.getItem(OKEY)); } catch (e) {}
+        if (!ord || ord.length !== set.length) { ord = newShuffle(); pos = 0; }
+      } else ord = ident();
+      function item() { return set[ord[pos]]; }
       function opt(name, def) { var v = S.setting(name); return v === undefined ? def : v; }
       var GAPS = [['short', 'Short', 0.6], ['normal', 'Normal', 1.5], ['long', 'Long', 3]];
       function gapSecs() { var g = opt('lsGap', 'normal'); return (GAPS.filter(function (x) { return x[0] === g; })[0] || GAPS[1])[2]; }
@@ -248,17 +262,17 @@
       }
       function tog(id, label, on) { return '<button class="toggle" type="button" id="' + id + '" aria-pressed="' + on + '"><span class="sw"></span>' + label + '</button>'; }
       function paint() {
-        var it = set[pos];
+        var it = item();
         body.innerHTML = '<div class="fc-stage">' +
           '<div class="fc-progress"><span>' + (pos + 1).toLocaleString() + ' / ' + set.length.toLocaleString() + '</span><div class="bar"><i style="width:' + ((pos + 1) / set.length * 100) + '%"></i></div>' +
-            '<span>' + (opt('lsLoop', true) ? 'Loop' : 'Once') + '</span></div>' +
+            '<span>' + (opt('lsShuf', false) ? 'Shuffled · ' : '') + (opt('lsLoop', true) ? 'Loop' : 'Once') + '</span></div>' +
           card(it) +
           '<div class="lz-ctrl">' +
             '<button class="icon-btn" type="button" id="lsPrev" title="Previous" aria-label="Previous">' + S.icon(S.ICONS.left) + '</button>' +
             '<button class="btn btn-primary lz-play" type="button" id="lsPlay">' + S.icon(playing ? '<path d="M8 5v14M16 5v14"/>' : '<path d="M7 4.5v15l12-7.5z"/>') + (playing ? 'Pause' : (pos ? 'Resume' : 'Play')) + '</button>' +
             '<button class="icon-btn" type="button" id="lsNext" title="Next" aria-label="Next">' + S.icon(S.ICONS.right) + '</button></div>' +
           (set.length > 1 ? '<input class="lz-seek" type="range" id="lsSeek" min="1" max="' + set.length + '" value="' + (pos + 1) + '" aria-label="Jump to item">' : '') +
-          '<div class="lz-opts">' + tog('lsEn', 'English', opt('lsEn', true)) + tog('lsEx', 'Examples', opt('lsEx', true)) + tog('lsLoop', 'Loop', opt('lsLoop', true)) +
+          '<div class="lz-opts">' + tog('lsEn', 'English', opt('lsEn', true)) + tog('lsEx', 'Examples', opt('lsEx', true)) + tog('lsShuf', 'Shuffle', opt('lsShuf', false)) + tog('lsLoop', 'Loop', opt('lsLoop', true)) +
             '<span class="lz-gap"><span class="muted">Pause</span>' + seg('gap', GAPS, opt('lsGap', 'normal')) + '</span></div>' +
           '<div class="keys"><kbd>Space</kbd> play / pause · <kbd>←</kbd><kbd>→</kbd> previous / next' +
             (S.canSpeak() ? '' : ' · <b>This browser can’t speak</b>') +
@@ -272,6 +286,14 @@
         ['lsEn', 'lsEx', 'lsLoop'].forEach(function (id) {
           document.getElementById(id).onclick = function () { S.setting(id, !opt(id, true)); restart(); };
         });
+        // shuffle keeps the current item playing; turning it off carries on from that item in deck order
+        document.getElementById('lsShuf').onclick = function () {
+          var on = !opt('lsShuf', false), now = ord[pos];
+          S.setting('lsShuf', on);
+          if (on) { ord = newShuffle(now); pos = 0; }
+          else { ord = ident(); pos = now; try { localStorage.removeItem(OKEY); } catch (e) {} }
+          save(); paint();
+        };
         Array.prototype.forEach.call(body.querySelectorAll('[data-gap]'), function (b) { b.onclick = function () { S.setting('lsGap', b.dataset.gap); paint(); }; });
       }
       function light(name) {
@@ -279,7 +301,7 @@
       }
       // read one item, then the next (stops as soon as run changes: pause, skip, leaving the page)
       function playItem(my) {
-        var list = segs(set[pos]), i = 0;
+        var list = segs(item()), i = 0;
         (function next() {
           if (my !== run) return;
           if (i >= list.length) { light(''); return setTimeout(function () { if (my === run) advance(my); }, gapSecs() * 1000); }
@@ -293,7 +315,9 @@
       }
       function advance(my) {
         if (pos + 1 >= set.length && !opt('lsLoop', true)) { pos = 0; save(); pause(); return; }
-        pos = (pos + 1) % set.length; save(); paint(); playItem(my);
+        pos = (pos + 1) % set.length;
+        if (!pos && opt('lsShuf', false)) ord = newShuffle();                     // a fresh order for the next round
+        save(); paint(); playItem(my);
       }
       function play() { playing = true; lock(true); paint(); playItem(++run); }
       function pause() { playing = false; run++; S.stopSpeaking(); lock(false); paint(); }
