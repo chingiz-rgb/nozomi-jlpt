@@ -542,6 +542,8 @@
   var AUDIO_V = 1794722763;                                                 // bump when audio/ is regenerated
   var ttsOk = /^https?:$/.test(location.protocol);
   var player = null, shards = {}, clipUrls = {};
+  // separate loudness for the Japanese voice and the English (meaning) voice, 0–1; English starts a bit quieter
+  function volume(en) { var v = setting(en ? 'volEn' : 'volJa'); return typeof v === 'number' ? v : en ? 0.6 : 1; }
   function useTts() { return ttsOk && setting('tts') !== false; }
   // 64-bit string hash (cyrb53-style) — must match the generator's clipHash()
   function clipHash(s) {
@@ -601,7 +603,7 @@
             if (locs[i + 1]) clipUrl(locs[i + 1]).catch(function () {});          // load the next part while this one plays
             a.onended = function () { setTimeout(function () { play(i + 1); }, 220); };
             a.onerror = function () { fail(i); };
-            a.src = src; a.playbackRate = found[i].rate;
+            a.src = src; a.playbackRate = found[i].rate; a.volume = volume(false);
             if ('preservesPitch' in a) a.preservesPitch = true;
             var pr = a.play();
             if (opts.onpart) opts.onpart(i);
@@ -648,7 +650,7 @@
         utters = parts.map(function (p) {
           var u = new SpeechSynthesisUtterance(p.t), v = p.sp ? VOICES[p.sp] || voice : voice, tn = p.sp ? TUNE[p.sp] : {};
           if (p.en) { v = enVoice; tn = { rate: 1.08 }; }
-          u.lang = p.en ? (v ? v.lang : 'en-US') : 'ja-JP'; u.rate = rate * (tn.rate || 1); u.pitch = tn.pitch || 1; if (v) u.voice = v;
+          u.lang = p.en ? (v ? v.lang : 'en-US') : 'ja-JP'; u.rate = rate * (tn.rate || 1); u.pitch = tn.pitch || 1; u.volume = volume(p.en); if (v) u.voice = v;
           return u;
         });
         utters.forEach(function (u, i) { u.onstart = function () { started = true; if (opts.onpart) opts.onpart(i); }; });
@@ -698,6 +700,9 @@
         return '<button type="button" data-' + name + '="' + o[0] + '"' + (String(o[0]) === String(cur) ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + o[1] + '</button>';
       }).join('') + '</div>';
     }
+    function slider(name, v, label) {
+      return '<span class="sp-vol"><input type="range" min="0" max="100" step="5" value="' + Math.round(v * 100) + '" data-vol="' + name + '" aria-label="' + label + '"><output>' + Math.round(v * 100) + '%</output></span>';
+    }
     var el = document.createElement('div');
     el.className = 'panel settings-pop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Settings');
     el.innerHTML = '<div class="sp-head"><b>設定 · Settings</b><button class="icon-btn sp-close" type="button" aria-label="Close settings">' + icon('<path d="M6 6l12 12M18 6L6 18"/>') + '</button></div>' +
@@ -707,6 +712,8 @@
       '<div class="sp-row"><span>Natural voice<small>Recorded Japanese voices (VOICEVOX). Off = your device’s own voice</small></span>' +
         '<button class="toggle" type="button" id="spTts" aria-label="Natural voice" aria-pressed="' + (setting('tts') !== false) + '"><span class="sw"></span></button></div>' +
       '<div class="sp-row"><span>Voice speed<small>Cards, grammar examples and reading. Listening always plays at its level’s exam speed</small></span>' + seg('rate', [[0.7, 'Slow'], [0.9, 'Normal'], [1.1, 'Fast']], rate) + '</div>' +
+      '<div class="sp-row"><span>Japanese volume</span>' + slider('volJa', volume(false), 'Japanese volume') + '</div>' +
+      '<div class="sp-row"><span>English volume<small>The English meanings read in Listen mode</small></span>' + slider('volEn', volume(true), 'English volume') + '</div>' +
       '<div class="sp-row"><span>Reviews per day<small>The most spaced-review cards asked in one day — extra ones wait for the next days</small></span>' + seg('cap', [[10, '10'], [20, '20'], [30, '30'], [50, '50']], revCap()) + '</div>' +
       '<div class="sp-row"><span>Test the voice' + (canSpeak() ? '' : '<small>This browser can’t speak Japanese</small>') + '</span>' + speakBtn('こんにちは。のぞみで、一緒に勉強しましょう。', 'Test the voice') + '</div>';
     document.body.appendChild(el);
@@ -717,6 +724,10 @@
     el.querySelector('.sp-close').onclick = close;
     el.querySelector('#spAuto').onclick = function () { var on = this.getAttribute('aria-pressed') !== 'true'; this.setAttribute('aria-pressed', on); setting('autoplay', on); };
     el.querySelector('#spTts').onclick = function () { var on = this.getAttribute('aria-pressed') !== 'true'; this.setAttribute('aria-pressed', on); setting('tts', on); if (on) ttsOk = /^https?:$/.test(location.protocol); speak('この声で読みます。'); };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-vol]'), function (r) {
+      r.oninput = function () { r.nextSibling.textContent = r.value + '%'; setting(r.dataset.vol, r.value / 100); if (player && r.dataset.vol === 'volJa') player.volume = r.value / 100; };
+      r.onchange = function () { speak(r.dataset.vol === 'volEn' ? [{ t: 'This is the English voice.', en: true }] : 'この音量で読みます。'); };
+    });
     Array.prototype.forEach.call(el.querySelectorAll('.seg button'), function (b) {
       b.onclick = function () {
         Array.prototype.forEach.call(b.parentNode.children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
