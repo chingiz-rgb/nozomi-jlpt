@@ -243,7 +243,7 @@
           if (en) out.push({ t: it.m, en: true, seg: 'm' });
           if (ex && it.ex) { out.push({ t: S.plain(it.ex.ja), seg: 'x0' }); if (en) out.push({ t: it.ex.en, en: true, seg: 'e0' }); }
         } else {
-          out.push({ t: S.kana(it.pattern), seg: 'w' });
+          out.push({ t: it.say || S.kana(it.pattern), seg: 'w' });
           if (en) out.push({ t: it.meaning, en: true, seg: 'm' });
           if (ex) (it.examples || []).slice(0, 2).forEach(function (e, i) {
             out.push({ t: S.plain(e.ja), seg: 'x' + i }); if (en) out.push({ t: e.en, en: true, seg: 'e' + i });

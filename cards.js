@@ -40,7 +40,7 @@
     grammar: {
       noun: 'grammar points',
       // the pattern, then the examples shown on the card back
-      say: function (g) { return [S.kana(g.pattern)].concat((g.examples || []).slice(0, 2).map(function (e) { return S.plain(e.ja); })); },
+      say: function (g) { return [g.say || S.kana(g.pattern)].concat((g.examples || []).slice(0, 2).map(function (e) { return S.plain(e.ja); })); },
       front: function (g) { return '<div class="fc-front pattern">' + S.ruby(g.pattern) + '</div>'; },
       back: function (g) {
         return '<div class="fc-back"><div class="g-pattern">' + S.ruby(g.pattern) + '</div>' +
@@ -52,7 +52,7 @@
         return '<div class="panel g-item' + (mastered ? ' mastered' : '') + '"><div class="g-top"><div style="flex:1">' +
           '<div class="g-pattern">' + S.ruby(g.pattern) + '</div><div class="g-meaning">' + S.esc(g.meaning) + '</div>' +
           '<div class="g-form">' + S.esc(g.formation) + '</div>' + (g.note ? '<div class="g-note">' + S.esc(g.note) + '</div>' : '') +
-          '</div><div class="side">' + markBtn(g.id, mastered) + S.speakBtn(S.kana(g.pattern), 'Listen to the pattern') + '</div></div>' +
+          '</div><div class="side">' + markBtn(g.id, mastered) + S.speakBtn(g.say || S.kana(g.pattern), 'Listen to the pattern') + '</div></div>' +
           '<div class="examples">' + (g.examples || []).map(exRow).join('') + '</div></div>';
       }
     }
