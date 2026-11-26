@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Interview vocabulary | Nozomi</title>
+<script>try{var t=localStorage.getItem('shiori_theme');document.documentElement.dataset.theme=t||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
+<link rel="stylesheet" href="shiori.css">
+<script src="data/manifest.js"></script>
+<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="sync.js"></script>
+<style>
+.iv-chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+.iv-chips button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 100px; border: 1px solid var(--s-line); background: var(--s-card); cursor: pointer; font: 500 .9rem var(--s-f-ui); color: var(--s-ink-soft); }
+.iv-chips button:hover { border-color: var(--s-ai); color: var(--s-ink); }
+.iv-chips button.on { background: var(--s-ai-soft); border-color: var(--s-ai); color: var(--s-ai-deep); font-weight: 700; }
+.iv-chips small { font-size: .75rem; opacity: .75; font-weight: 500; }
+.iv-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+.iv-bar .modes { margin-left: 0; }
+.iv-bar .spacer { flex: 1; }
+.iv-gate { padding: 34px 28px; text-align: center; display: grid; gap: 12px; justify-items: center; max-width: 560px; margin: 30px auto; }
+.iv-gate h2 { margin: 0; font: 700 1.4rem var(--s-f-display); }
+.iv-gate p { margin: 0; color: var(--s-ink-soft); }
+.iv-item .word { font-size: 1.4rem; }
+.iv-item .cat { font-size: .72rem; letter-spacing: .06em; color: var(--s-ink-faint); text-transform: uppercase; }
+.iv-item .known-btn { font: 700 .75rem var(--s-f-ui); padding: 5px 11px; border-radius: 100px; border: 1px solid var(--s-line); background: var(--s-card); color: var(--s-ink-faint); cursor: pointer; white-space: nowrap; }
+.iv-item .known-btn[aria-pressed="true"] { background: var(--s-matcha-soft); border-color: var(--s-matcha-line); color: var(--s-matcha-text); }
+.iv-item.mastered { border-color: var(--s-matcha-line); }
+.iv-item { grid-template-columns: 1fr auto; }
+.fc .ex .ja { font-size: 1.08rem; line-height: 1.9; }
+.fc-front.en { font: 700 clamp(1.4rem, 5vw, 2rem)/1.4 var(--s-f-display); }
+.opt small { display: block; font: 500 .85rem var(--s-f-ui); color: var(--s-ink-faint); }
+.iv-sum { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+@media (max-width: 560px) { .iv-sum { margin-left: 0; } }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<main class="wrap" id="main"></main>
+<div id="foot"></div>
+<script>
+(function () {
+  var S = window.Shiori, Y = window.ShioriSync, main = document.getElementById('main');
+  S.mount('interview');
+  var CATS = [], ALL = [], BY = {};
+  var p = new URLSearchParams(location.search);
+  var view = { c: p.get('c') || 'all', m: p.get('m') || 'list', dir: S.setting('ivDir') || 'je', left: S.setting('ivLeft') === true };
+
+  /* ---------- progress: s.iv[id] = { k: 1 known / 0 not yet, t } (synced with the account) ---------- */
+  function state(id) { return (S._read().iv || {})[id] || null; }
+  function known(id) { var x = state(id); return !!(x && x.k); }
+  function mark(id, k) { var s = S._read(); s.iv = s.iv || {}; s.iv[id] = { k: k ? 1 : 0, t: Date.now() }; S._write(s); }
+
+  function gate(title, text, btn) {
+    main.innerHTML = '<div class="panel iv-gate"><div class="seal small">面</div><h2>' + title + '</h2><p>' + text + '</p>' + (btn || '') + '</div>';
+  }
+  function start() {
+    if (!Y || !Y.enabled) return gate('Sign in needed', 'This page only works on the live site with an account.');
+    gate('Loading…', 'Checking your account.');
+    var tries = 0;
+    (function wait() {
+      // the session loads a moment after the page
+      if (!Y.user()) { if (tries++ < 20) return setTimeout(wait, 150); return gate('Sign in first', 'Interview vocabulary is private to one account.', '<a class="btn btn-primary" href="account.html">Sign in</a>'); }
+      Y.token().then(function (t) {
+        return fetch('api/interview', { headers: { Authorization: 'Bearer ' + t } });
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Could not load (' + r.status + ').'); return j; });
+      }).then(function (j) {
+        CATS = j.cats;
+        CATS.forEach(function (c) {
+          c.items = c.items.map(function (x, i) {
+            var it = { id: 'iv' + c.id + (i + 1), w: x[0], r: x[1], m: x[2], ja: x[3], en: x[4], cat: c };
+            BY[it.id] = it; ALL.push(it); return it;
+          });
+        });
+        if (view.c !== 'all' && !CATS.some(function (c) { return c.id === view.c; })) view.c = 'all';
+        render();
+      }).catch(function (e) {
+        gate('Not available', S.esc(e.message || 'Could not load the vocabulary.'), '<a class="btn" href="index.html">Back home</a>');
+      });
+    })();
+  }
+
+  function pool() {
+    var list = view.c === 'all' ? ALL : ALL.filter(function (x) { return x.cat.id === view.c; });
+    return view.left ? list.filter(function (x) { return !known(x.id); }) : list;
+  }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function say(it) { return [it.r ? it.w.replace(/^〜/, '') + '|' : '', it.ja].join('').replace(/^\|/, ''); }
+  function setUrl() { var q = new URLSearchParams({ c: view.c, m: view.m }); history.replaceState(null, '', '?' + q); }
+
+  /* ---------- page ---------- */
+  function render() {
+    S.stopSpeaking(); setUrl();
+    var total = ALL.length, k = ALL.filter(function (x) { return known(x.id); }).length;
+    var chips = [{ id: 'all', jp: '全部', en: 'All', items: ALL }].concat(CATS).map(function (c) {
+      var n = c.items.filter(function (x) { return known(x.id); }).length;
+      return '<button type="button" data-c="' + c.id + '"' + (view.c === c.id ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '><span class="jp">' + S.esc(c.jp) + '</span><small>' + n + '/' + c.items.length + '</small></button>';
+    }).join('');
+    var modes = [['list', 'List'], ['cards', 'Flashcards'], ['quiz', 'Quiz']].map(function (m) {
+      return '<a href="#" data-m="' + m[0] + '"' + (view.m === m[0] ? ' class="on" aria-current="page"' : '') + '>' + m[1] + '</a>';
+    }).join('');
+    main.innerHTML =
+      '<section class="page-head"><div class="badge-lv jp">面接</div><div style="flex:1;min-width:220px"><h1>面接の語彙 · Interview vocabulary</h1>' +
+        '<p>Words from your KUAS résumé and mock interview answers, with the sentence you would actually say. Only your account can open this page.</p></div>' +
+        '<div class="iv-sum"><div class="ring" style="--p:' + (k / total * 100) + '" data-label="' + Math.round(k / total * 100) + '%"></div><div><b>' + k + '</b> / ' + total + '<br><span class="muted">known</span></div></div></section>' +
+      '<div class="iv-chips" role="group" aria-label="Topics">' + chips + '</div>' +
+      '<div class="iv-bar"><nav class="modes" aria-label="Mode">' + modes + '</nav><span class="spacer"></span>' +
+        (view.m === 'list' ? '' : '<div class="seg" role="group" aria-label="Direction"><button type="button" data-dir="je"' + (view.dir === 'je' ? ' class="on"' : '') + '>日本語 → EN</button><button type="button" data-dir="ej"' + (view.dir === 'ej' ? ' class="on"' : '') + '>EN → 日本語</button></div>') +
+        '<button class="toggle" type="button" id="left" aria-pressed="' + view.left + '"><span class="sw"></span>Not known yet only</button></div>' +
+      '<div id="body"></div>';
+    Array.prototype.forEach.call(main.querySelectorAll('[data-c]'), function (b) { b.onclick = function () { view.c = b.dataset.c; render(); }; });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-m]'), function (a) { a.onclick = function (e) { e.preventDefault(); view.m = a.dataset.m; render(); }; });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-dir]'), function (b) { b.onclick = function () { view.dir = b.dataset.dir; S.setting('ivDir', view.dir); render(); }; });
+    document.getElementById('left').onclick = function () { view.left = !view.left; S.setting('ivLeft', view.left); render(); };
+    var items = pool(), body = document.getElementById('body');
+    if (!items.length) { body.innerHTML = '<div class="panel iv-gate"><div class="seal small">済</div><h2>All known</h2><p>Every word here is marked known. Switch off “Not known yet only” to go through them again.</p></div>'; return; }
+    ({ list: list, cards: cards, quiz: quiz }[view.m] || list)(items, body);
+  }
+
+  function exHtml(it) {
+    return '<div class="ex"><div><div class="ja">' + S.esc(it.ja) + '</div><div class="en">' + S.esc(it.en) + '</div></div>' + S.speakBtn(it.ja, 'Listen to the example') + '</div>';
+  }
+
+  /* ---------- list ---------- */
+  function list(items, body) {
+    body.innerHTML = '<div class="items">' + items.map(function (it) {
+      var k = known(it.id);
+      return '<article class="panel item iv-item' + (k ? ' mastered' : '') + '" data-id="' + it.id + '"><div>' +
+        (view.c === 'all' ? '<div class="cat jp">' + S.esc(it.cat.jp) + '</div>' : '') +
+        '<div class="word jp">' + S.esc(it.w) + '</div>' + (it.r ? '<div class="reading">' + S.esc(it.r) + '</div>' : '') +
+        '<div class="meaning">' + S.esc(it.m) + '</div><div class="v-ex">' + exHtml(it) + '</div></div>' +
+        '<div class="side">' + S.speakBtn(it.w.replace(/^〜/, ''), 'Listen') + '<button type="button" class="known-btn" aria-pressed="' + k + '">' + (k ? '✓ Known' : 'Mark known') + '</button></div></article>';
+    }).join('') + '</div>';
+    Array.prototype.forEach.call(body.querySelectorAll('.known-btn'), function (b) {
+      b.onclick = function () {
+        var card = b.closest('[data-id]'), on = b.getAttribute('aria-pressed') !== 'true';
+        mark(card.dataset.id, on); b.setAttribute('aria-pressed', on); b.textContent = on ? '✓ Known' : 'Mark known'; card.classList.toggle('mastered', on);
+      };
+    });
+  }
+
+  /* ---------- flashcards ---------- */
+  function cards(items, body) {
+    var deck = shuffle(items), i = 0, flipped = false, got = 0, missed = [];
+    function face(it) {
+      if (!flipped) {
+        return view.dir === 'je'
+          ? '<div class="fc-front word jp">' + S.esc(it.w) + '</div><div class="fc-hint">What does it mean? Tap to check</div>'
+          : '<div class="fc-front en">' + S.esc(it.m) + '</div><div class="fc-hint">Say it in Japanese, then tap</div>';
+      }
+      return '<div class="fc-back"><div class="small-glyph jp">' + S.esc(it.w) + '</div>' + (it.r ? '<div class="big-reading">' + S.esc(it.r) + '</div>' : '') +
+        '<div class="big-meaning">' + S.esc(it.m) + '</div>' + exHtml(it) + '</div>';
+    }
+    function show() {
+      if (i >= deck.length) return done();
+      var it = deck[i];
+      body.innerHTML = '<div class="fc-stage"><div class="fc-progress"><span>' + (i + 1) + ' / ' + deck.length + '</span><div class="bar"><i style="width:' + (i / deck.length * 100) + '%"></i></div></div>' +
+        '<div class="fc" id="fc" role="button" tabindex="0" aria-label="Flip card"><span class="fc-tag jp">' + S.esc(it.cat.jp) + '</span>' + face(it) +
+          (flipped ? '<span class="fc-speak">' + S.speakBtn(say(it), 'Listen') + '</span>' : '') + '</div>' +
+        (flipped ? '<div class="grade"><button class="btn btn-no" type="button" id="no">Not yet</button><button class="btn btn-yes" type="button" id="yes">Knew it</button></div>' +
+          '<p class="keys"><kbd>1</kbd> not yet · <kbd>2</kbd> knew it</p>' : '<p class="keys"><kbd>Space</kbd> flip</p>') + '</div>';
+      document.getElementById('fc').onclick = function (e) { if (e.target.closest('[data-say]')) return; if (!flipped) flip(); };
+      if (flipped) { document.getElementById('no').onclick = function () { grade(false); }; document.getElementById('yes').onclick = function () { grade(true); }; }
+    }
+    function flip() { flipped = true; show(); S.autoSpeak(say(deck[i])); }
+    function grade(ok) { mark(deck[i].id, ok); if (ok) got++; else missed.push(deck[i]); i++; flipped = false; show(); }
+    function done() {
+      document.removeEventListener('keydown', key);
+      body.innerHTML = '<div class="panel result"><div class="seal press">' + (missed.length ? '習' : '良') + '</div><h2>' + got + ' / ' + deck.length + ' known</h2>' +
+        '<p class="muted">' + (missed.length ? missed.length + ' to go over again.' : 'Every card known.') + '</p>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">' + (missed.length ? '<button class="btn btn-primary" id="again">Again with the ' + missed.length + ' missed</button>' : '') +
+        '<button class="btn" id="re">New round</button></div></div>';
+      var a = document.getElementById('again'); if (a) a.onclick = function () { cards(missed, body); };
+      document.getElementById('re').onclick = render;
+    }
+    function key(e) {
+      if (!document.getElementById('fc') || e.target.closest('input,textarea')) return;
+      if (!flipped && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); }
+      else if (flipped && e.key === '1') grade(false);
+      else if (flipped && e.key === '2') grade(true);
+    }
+    document.removeEventListener('keydown', window.__ivKey || function () {}); window.__ivKey = key;
+    document.addEventListener('keydown', key);
+    show();
+  }
+
+  /* ---------- quiz: 10 questions, words not known yet first ---------- */
+  function quiz(items, body) {
+    var order = shuffle(items.filter(function (x) { return !known(x.id); })).concat(shuffle(items.filter(function (x) { return known(x.id); })));
+    var qs = order.slice(0, 10), i = 0, score = 0, wrong = [];
+    function options(it) {
+      var same = it.cat.items.filter(function (x) { return x !== it; }), rest = ALL.filter(function (x) { return x !== it && x.cat !== it.cat; });
+      var pick = shuffle(same).slice(0, 3);
+      if (pick.length < 3) pick = pick.concat(shuffle(rest).slice(0, 3 - pick.length));
+      return shuffle(pick.concat([it]));
+    }
+    function show() {
+      if (i >= qs.length) return done();
+      var it = qs[i], opts = options(it), je = view.dir === 'je';
+      body.innerHTML = '<div class="fc-stage"><div class="fc-progress"><span>' + (i + 1) + ' / ' + qs.length + '</span><div class="bar"><i style="width:' + (i / qs.length * 100) + '%"></i></div></div>' +
+        '<div class="panel quiz-q"><div class="ask">' + (je ? 'What does this mean?' : 'Which word is it?') + '</div>' +
+        '<div class="prompt ' + (je ? 'word jp' : 'text') + '">' + S.esc(je ? it.w : it.m) + '</div><div id="rev"></div></div>' +
+        '<div class="options">' + opts.map(function (o) {
+          return '<button class="opt' + (je ? '' : ' jp') + '" type="button" data-id="' + o.id + '">' + S.esc(je ? o.m : o.w) + (!je && o.r ? '<small>' + S.esc(o.r) + '</small>' : '') + '</button>';
+        }).join('') + '</div><div class="feedback" id="fb"></div></div>';
+      Array.prototype.forEach.call(body.querySelectorAll('.opt'), function (b) {
+        b.onclick = function () {
+          var ok = b.dataset.id === it.id;
+          Array.prototype.forEach.call(body.querySelectorAll('.opt'), function (x) { x.disabled = true; if (x.dataset.id === it.id) x.classList.add('correct'); });
+          if (!ok) { b.classList.add('wrong'); wrong.push(it); } else score++;
+          mark(it.id, ok);
+          document.getElementById('rev').innerHTML = '<div class="q-reveal"><div class="g-pattern jp">' + S.esc(it.w) + (it.r ? '　<span class="big-reading">' + S.esc(it.r) + '</span>' : '') + '</div>' +
+            '<div class="en">' + S.esc(it.m) + '</div>' + exHtml(it) + '</div>';
+          document.getElementById('fb').innerHTML = '<button class="btn btn-primary" type="button" id="next">' + (i + 1 < qs.length ? 'Next' : 'See result') + '</button>';
+          document.getElementById('next').onclick = function () { i++; show(); };
+          document.getElementById('next').focus();
+          S.autoSpeak(say(it));
+        };
+      });
+    }
+    function done() {
+      body.innerHTML = '<div class="panel result"><div class="seal press">' + (score === qs.length ? '満' : '習') + '</div><h2>' + score + ' / ' + qs.length + '</h2>' +
+        (wrong.length ? '<div class="items" style="width:100%;max-width:520px;text-align:left">' + wrong.map(function (w) {
+          return '<div class="panel item iv-item" style="padding:12px 16px"><div><div class="word jp">' + S.esc(w.w) + '</div>' + (w.r ? '<div class="reading">' + S.esc(w.r) + '</div>' : '') + '<div class="meaning">' + S.esc(w.m) + '</div></div><div class="side">' + S.speakBtn(say(w), 'Listen') + '</div></div>';
+        }).join('') + '</div>' : '<p class="muted">Perfect round.</p>') +
+        '<button class="btn btn-primary" id="re">Next 10</button></div>';
+      document.getElementById('re').onclick = render;
+    }
+    show();
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>

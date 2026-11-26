@@ -2,3 +2,6 @@
 _backup_v1
 .claude
 node_modules
+
+# private interview vocab (served only to one account; keep out of the public repo)
+api/interview.js

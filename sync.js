@@ -41,12 +41,20 @@
       reviews: Math.max(a.reviews || 0, b.reviews || 0),
       v3: a.v3 || b.v3, v4: a.v4 || b.v4, v5: a.v5 || b.v5, v6: a.v6 || b.v6, v7: a.v7 || b.v7, v8: a.v8 || b.v8, v9: a.v9 || b.v9,
       rd: union(a.rd, b.rd, Math.max),
-      lr: union(a.lr, b.lr, function (x, y) { return (y.t || 0) > (x.t || 0) ? y : x; }), tests: union(a.tests, b.tests, function (x) { return x; }), lastT: Math.max(a.lastT || 0, b.lastT || 0),
+      lr: union(a.lr, b.lr, function (x, y) { return (y.t || 0) > (x.t || 0) ? y : x; }),
+      wd: (a.wd || b.wd) ? drill(a.wd || {}, b.wd || {}, newer.wd || a.wd || b.wd) : undefined,
+      iv: union(a.iv, b.iv, function (x, y) { return (y.t || 0) > (x.t || 0) ? y : x; }), tests: union(a.tests, b.tests, function (x) { return x; }), lastT: Math.max(a.lastT || 0, b.lastT || 0),
       pace: union(a.pace, b.pace, function (x, y) { return (y[1] || 0) > (x[1] || 0) ? y : x; }),
       ed: union(a.ed, b.ed, Math.max), ld: union(a.ld, b.ld, Math.max), triple: a.triple || b.triple,
       perfect: Math.max(+a.perfect || 0, +b.perfect || 0),
       u: Math.max(a.u || 0, b.u || 0), resetAt: r || undefined
     };
+  }
+  // N2 word drill: newest answer per word wins; a reset (r, minutes) drops every answer older than it
+  function drill(a, b, n) {
+    var r = Math.max(a.r || 0, b.r || 0), w = union(a.w, b.w, function (x, y) { return (y[3] || 0) > (x[3] || 0) ? y : x; }), out = {};
+    for (var id in w) if ((w[id][3] || 0) >= r) out[id] = w[id];
+    return { w: out, r: r || undefined, day: n.day, base: n.base };
   }
   // an account copy saved before the v4 stamp change may still hold the old easy stamps
   function currentStamps(st) {
@@ -72,6 +80,42 @@
       b.dataset.initial = user ? (user.email || '?').charAt(0).toUpperCase() : '';
     }
     document.dispatchEvent(new CustomEvent('shiori-sync', { detail: { status: s, user: user } }));
+    paintInterview();
+  }
+
+  /* ---------- private interview vocab: the server decides who may see it ---------- */
+  var ivCheck = null;
+  function token() { return client.auth.getSession().then(function (r) { return r.data.session ? r.data.session.access_token : null; }); }
+  function interviewAccess() {
+    if (!user) return Promise.resolve(false);
+    var yes = 'shiori_iv_ok', no = 'shiori_iv_no';
+    try {
+      if (localStorage.getItem(yes) === user.id) return Promise.resolve(true);
+      if (sessionStorage.getItem(no) === user.id) return Promise.resolve(false);
+    } catch (e) {}
+    if (ivCheck && ivCheck.id === user.id) return ivCheck.p;
+    var id = user.id;
+    ivCheck = { id: id, p: token().then(function (t) {
+      if (!t) return false;
+      return fetch('api/interview?check=1', { headers: { Authorization: 'Bearer ' + t } }).then(function (r) {
+        try { if (r.ok) localStorage.setItem(yes, id); else if (r.status === 403) sessionStorage.setItem(no, id); } catch (e) {}
+        return r.ok;
+      });
+    }).catch(function () { return false; }) };
+    return ivCheck.p;
+  }
+  function paintInterview() {
+    if (!user) { try { localStorage.removeItem('shiori_iv_ok'); } catch (e) {} var old = document.querySelector('.sh-nav .iv-link'); if (old) old.remove(); return; }
+    interviewAccess().then(function (ok) {
+      var nav = document.querySelector('.sh-nav');
+      if (!ok || !nav || nav.querySelector('.iv-link')) return;
+      var a = document.createElement('a');
+      a.href = 'interview.html'; a.className = 'iv-link' + (/interview\.html/.test(location.pathname) ? ' active' : '');
+      a.innerHTML = Shiori.icon('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>') + '面接';
+      a.title = 'Interview vocabulary (only on your account)';
+      var plan = nav.querySelector('a[href="plan.html"]');
+      nav.insertBefore(a, plan ? plan.nextSibling : nav.firstChild);
+    });
   }
   function remote() {
     return client.from('progress').select('data').eq('user_id', user.id).maybeSingle().then(function (r) {
@@ -117,7 +161,8 @@
 
   window.ShioriSync = {
     enabled: enabled, client: client, merge: merge, changed: changed, sync: sync, paint: function () { setStatus(status); },
-    user: function () { return user; }, status: function () { return status; }
+    user: function () { return user; }, status: function () { return status; },
+    token: function () { return client ? token() : Promise.resolve(null); }, interviewAccess: interviewAccess
   };
 
   if (!enabled) return;
