@@ -136,6 +136,7 @@
   </section>
 
   <a class="panel plan-strip" id="planStrip" href="plan.html"></a>
+  <a class="panel plan-strip" id="drillStrip" href="drill.html"></a>
 
   <h2 class="section-title">Levels <small>N5 is the easiest, N1 the hardest</small></h2>
   <section class="levels" id="levels"></section>
@@ -193,6 +194,17 @@
     if (go) go.addEventListener('click', function (e) { e.preventDefault(); location.href = go.dataset.go; });
   }
   else strip.innerHTML = '<div class="pl"><b>' + (P.daysLeft === 0 ? '試験日 — good luck today!' : 'Your exam date has passed') + '</b><span>Set your next exam to build a new plan.</span></div><span class="btn btn-small">Plan</span>';
+
+  // N2 word drill: every N5–N2 word in one spaced-repetition pile
+  (function () {
+    var c = SHIORI_MANIFEST.counts, total = c.n5.vocab + c.n4.vocab + c.n3.vocab + c.n2.vocab - (SHIORI_MANIFEST.twins || []).length;
+    var w = (S._read().wd || {}).w || {}, k = 0, seen = 0;
+    for (var id in w) { seen++; if (w[id][0] === 3) k++; }
+    var p = k / total * 100;
+    document.getElementById('drillStrip').innerHTML = '<div class="ring" style="--p:' + p + '" data-label="' + Math.floor(p) + '%"></div>' +
+      '<div class="pl"><b>N2 単語ドリル · Word drill</b><span>' + (seen ? (p < 0.1 && k ? '&lt;0.1' : p.toFixed(1).replace(/\.0$/, '')) + '% of all N2 vocabulary known 100% · one button, it picks the words for you' : 'Every word you need for N2 in one pile — one button, it picks the words for you') + '</span></div>' +
+      '<span class="btn btn-small btn-primary">' + (seen ? 'Continue' : 'Start') + ' ' + S.icon(S.ICONS.arrow) + '</span>';
+  })();
 
   // levels
   document.getElementById('levels').innerHTML = S.LEVELS.map(function (l) {
