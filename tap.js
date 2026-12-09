@@ -18,7 +18,8 @@
     ['なる', 'to become'], ['くる', 'to come'], ['できる', 'to be able to; to be done'], ['いう', 'to say; to be called'], ['もらう', 'to receive'],
     ['くれる', 'to give (to me)'], ['あげる', 'to give'], ['しまう', 'to finish; to do completely (after て)'], ['みる', 'to try doing (after て)'],
     ['おく', 'to do in advance (after て)'], ['いい', 'good'], ['ない', 'not; there isn’t'], ['こと', 'thing, matter'], ['もの', 'thing; because'],
-    ['ところ', 'place; just about to / just did'], ['よう', 'like, as if; so that'], ['それ', 'that'], ['これ', 'this'], ['あれ', 'that (over there)'], ['どれ', 'which']];
+    ['ところ', 'place; just about to / just did'], ['よう', 'like, as if; so that'], ['よく', 'often; well'], ['子ども', 'child'], ['友だち', 'friend'], ['日本人', 'Japanese person'], ['日本語', 'Japanese (language)'],
+    ['本当に', 'really, truly'], ['韓国', 'South Korea'], ['韓国語', 'Korean (language)'], ['中国語', 'Chinese (language)'], ['英語', 'English (language)'], ['みかん', 'mandarin orange'], ['それ', 'that'], ['これ', 'this'], ['あれ', 'that (over there)'], ['どれ', 'which']];
 
   /* ---------- dictionary ---------- */
   function load(cb) {
@@ -37,9 +38,9 @@
     function put(k, e) { k = k.trim(); if (k) (INDEX[k] = INDEX[k] || []).push(e); }
     BASIC.forEach(function (b) { put(b[0], [b[0], '', b[1], 'c']); });
     (window.SHIORI_DICT || []).forEach(function (e) {
-      e[0].split(/[;；]/).forEach(function (w) { put(w, e); });
+      e[0].split(/[;；\/／]/).forEach(function (w) { put(w.replace(/[〜～]/g, ''), e); });
       // kana readings are keys too (so わたし finds 私) — but not kanji on/kun lists
-      if (e[3][0] !== 'k') e[1].split(/[;；]/).forEach(function (r) { put(r, e); });
+      if (e[3][0] !== 'k') e[1].split(/[;；\/／、]/).forEach(function (r) { put(r.replace(/[〜～]|\s*\(.*\)/g, ''), e); });
     });
   }
 
@@ -51,7 +52,7 @@
     var j, x;
     for (j = 0; j < 9; j++) {
       ['ます', 'ました', 'ません', 'ませんでした', 'ましょう', 'たい', 'たかった', 'たくない', 'たくて', 'ながら', 'なさい', 'そう', ''].forEach(function (s) { rule(I[j] + s, U[j]); });
-      ['ない', 'なかった', 'なくて', 'なければ', 'なきゃ', 'ず', 'ずに', 'せる', 'れる', 'れた', 'せた', 'ないで', 'されて', 'れて'].forEach(function (s) { rule(A[j] + s, U[j]); });
+      ['ない', 'なかった', 'なくて', 'なければ', 'なきゃ', 'ず', 'ずに', 'せる', 'れる', 'れた', 'せた', 'ないで', 'されて', 'れて', 'される', 'された', 'されない', 'せられる', 'せられた', 'れない', 'れます', 'れました', 'せない', 'せて', 'せます', 'せました'].forEach(function (s) { rule(A[j] + s, U[j]); });
       ['る', 'た', 'て', 'ない', 'ば', 'ます'].forEach(function (s) { rule(E[j] + s, U[j]); });
       rule(O[j] + 'う', U[j]);
     }
@@ -70,13 +71,15 @@
     ['きます', 'きました', 'きて', 'きた', 'こない', 'こなかった', 'こよう', 'きたい'].forEach(function (s) { rule(s, 'くる'); });
     for (x in { '行って': 1, '行った': 1 }) rule(x, '行く');
   })();
-  function forms(s) {
+  // kana-only text skips the bare-stem rules: they turn any kana run into a verb (まだ → はまる)
+  function forms(s, kana) {
     var out = [s], seen = {}; seen[s] = 1;
     for (var depth = 0, from = 0; depth < 3; depth++) {
       var to = out.length;
       for (var i = from; i < to; i++) {
         var w = out[i];
         RULES.forEach(function (r) {
+          if (!r[0] && (kana || (r[1] === 'る' && !/[いきぎしちにびみりえけげせてねべめれ㐀-鿿]$/.test(w)))) return;
           if (r[0] ? r[0].length <= w.length && w.slice(-r[0].length) === r[0] : w.length > 1) {
             var f = w.slice(0, w.length - r[0].length) + r[1];
             if (!seen[f]) { seen[f] = 1; out.push(f); }
@@ -87,39 +90,56 @@
     }
     return out;
   }
-  var KANA_ONLY = /^[぀-ヿ]+$/;
+  var KANA_ONLY = /^[぀-ヿー]+$/, JP = /^[぀-ヿ㐀-鿿々〆ヶー]+$/;
   // longest dictionary word at text[p...]
   function matchAt(text, p) {
     for (var n = Math.min(10, text.length - p); n >= 1; n--) {
       var s = text.substr(p, n);
-      if (!/^[぀-ヿ㐀-鿿々〆ヶー]+$/.test(s)) continue;
+      if (!JP.test(s)) continue;
       if (PARTICLES[s]) return { p: p, n: n, word: s, hits: [[s, '', PARTICLES[s], 'p']] };
       if (n === 1 && KANA_ONLY.test(s)) continue;      // lone kana: only particles, never homophones
-      // of all dictionary forms this could come from, prefer basic kana words, then words written exactly
-      // this way; a kana stretch that only matches someone else's reading (しています → 知る) is a last resort
-      var fs = forms(s), best = null, kana = KANA_ONLY.test(s);
+      // of all dictionary forms this could come from, prefer basic kana words, then words written exactly this way.
+      // Kana text may also match a reading (きのう → 昨日), but only as written: a conjugated kana stretch that
+      // only matches someone else's reading (しています → 知る) is never used
+      var kana = KANA_ONLY.test(s), fs = forms(s, kana), best = null;
       for (var i = 0; i < fs.length; i++) {
         var h = INDEX[fs[i]];
         if (!h) continue;
-        var exact = h.some(function (e) { return e[0] === fs[i]; });
-        if (kana && !exact && n < 3) continue;
-        var score = (h[0][3] === 'c' ? 4 : 0) + (exact ? 2 : 0) + (i === 0 ? 1 : 0);
+        var exact = h.some(function (e) { return e[0] === fs[i] || e[0].split(/[;；\/／]/).indexOf(fs[i]) >= 0; });
+        if (kana && !exact && (i > 0 ? n < 3 : n < 2)) continue;   // conjugated kana reading (わかりません → 分かる) needs 3+ kana
+        var score = (h[0][3] === 'c' ? 8 : 0) + (exact ? 4 : 0) + (i === 0 ? 2 : 0) + (kana && !exact && i > 0 ? -1 : 0);
         if (!best || score > best.score) best = { p: p, n: n, word: fs[i], hits: h, score: score };
       }
-      if (best && !(kana && best.score < 2)) return best;
+      if (best) return best;
     }
     return null;
   }
-  // the best word covering position off: tries starting a few characters earlier too (tap on 強 in 勉強)
+  var isGrammar = function (m) { return /^g/.test(m.hits[0][3]); };
+  // split the phrase around the tap into words from its start, longest word first, and take the word under the
+  // finger (韓国語 → 韓国 + 語, not 国語). A grammar pattern that starts before the tapped word (わけがない, に行く)
+  // gives way to the word itself and is shown underneath it.
   function lookup(text, off) {
-    var best = null;
-    for (var p = Math.max(0, off - 5); p <= off; p++) {
-      var m = matchAt(text, p);
-      // a grammar pattern reaching back before the tapped word (に行く) shouldn't beat the plain word (行く)
-      if (m) m.w = m.n - (m.p < off && /^g/.test(m.hits[0][3]) ? 2 : 0);
-      if (m && m.p + m.n > off && (!best || m.w > best.w)) best = m;
+    var start = off;
+    while (start > 0 && JP.test(text.charAt(start - 1)) && off - start < 40) start--;
+    var p = start, m = null;
+    while (p <= off) {
+      var x = matchAt(text, p);
+      // a particle glued to the next kana word (がいい → がい, はいつも → はい): split it off when that reads further
+      if (x && x.n > 1 && PARTICLES[text.charAt(p)] && KANA_ONLY.test(text.substr(p, x.n)) && x.hits[0][3] !== 'c' && !PARTICLES[x.word]) {
+        var y = matchAt(text, p + 1);
+        if (y && y.n + 1 >= x.n && y.hits[0][3] !== 'p') x = { p: p, n: 1, word: text.charAt(p), hits: [[text.charAt(p), '', PARTICLES[text.charAt(p)], 'p']] };
+      }
+      if (x && x.p + x.n > off) { m = x; break; }
+      p += x ? x.n : 1;
     }
-    return best;
+    if (!m) {                                            // the phrase didn't split cleanly here: longest word covering the tap
+      for (p = Math.max(0, off - 5); p <= off; p++) { x = matchAt(text, p); if (x && x.p + x.n > off && (!m || x.n > m.n)) m = x; }
+    }
+    if (m && m.p < off && isGrammar(m)) {
+      var w = matchAt(text, off);
+      if (w && !isGrammar(w) && w.hits[0][3] !== 'p' && (w.hits[0][3] === 'c' || !KANA_ONLY.test(text.substr(w.p, w.n)))) { w.also = m; m = w; }
+    }
+    return m;
   }
 
   /* ---------- tap → character offset in the sentence (ruby furigana ignored) ---------- */
@@ -183,7 +203,8 @@
         hits.map(function (h) {
           return '<div class="wp-entry">' + (h[1] ? '<div class="wp-read">' + S.esc(h[1]) + '</div>' : '') +
             '<div class="wp-mean">' + S.esc(h[2]) + '</div><span class="wp-tag">' + S.esc(TAG[h[3]] || h[3].toUpperCase()) + '</span></div>';
-        }).join('');
+        }).join('') +
+        (m.also ? '<div class="wp-entry"><div class="wp-read">part of ' + S.esc(m.also.word) + '</div><div class="wp-mean">' + S.esc(m.also.hits[0][2]) + '</div><span class="wp-tag">' + S.esc(TAG[m.also.hits[0][3]] || '') + '</span></div>' : '');
     }
     document.body.appendChild(pop);
     var w = pop.offsetWidth, h = pop.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;

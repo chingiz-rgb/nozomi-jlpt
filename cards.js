@@ -61,10 +61,13 @@
     return '<div class="reads">' + (k.on.length ? '<span data-say="' + S.esc(k.on.join('、')) + '" title="Listen"><b>ON</b>' + S.esc(k.on.join('・')) + '</span>' : '') +
       (k.kun.length ? '<span data-say="' + S.esc(k.kun.join('、')) + '" title="Listen"><b>KUN</b>' + S.esc(k.kun.join('・')) + '</span>' : '') + '</div>';
   }
+  // each compound: the word (tap to hear it), then an example sentence using it (tap any word in it for its meaning)
   function exWords(k) {
     if (!k.ex || !k.ex.length) return '';
-    return '<div class="ex-words">' + k.ex.map(function (e) {
-      return '<span data-say="' + S.esc(firstReading(e.r)) + '" title="Listen"><b>' + S.esc(e.w) + '</b>' + S.esc(e.r) + ' · ' + S.esc(e.m) + '</span>';
+    return '<div class="kx-list">' + k.ex.map(function (e) {
+      return '<div class="kx"><span class="kx-word" data-say="' + S.esc(firstReading(e.r)) + '" title="Listen"><b>' + S.esc(e.w) + '</b>' + S.esc(e.r) + ' · ' + S.esc(e.m) + '</span>' +
+        (e.s ? '<div class="kx-ex"><div><div class="ja tap">' + S.ruby(e.s.ja) + '</div><div class="en">' + S.esc(e.s.en) + '</div></div>' +
+          S.speakBtn(S.plain(e.s.ja), 'Listen to the example') + '</div>' : '') + '</div>';
     }).join('') + '</div>';
   }
   function exRow(e) {
