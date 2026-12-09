@@ -26,6 +26,8 @@
     a = a || {}; b = b || {};
     // a copy saved before the kanji decks were re-levelled still uses the old kanji ids: move them first
     [a, b].forEach(function (x) { if (x.items && !x.v9 && Shiori.remapKanji(x)) x.v9 = 1; });
+    // …and one saved before vocabulary / grammar were re-levelled (v10) still uses the old word and grammar ids
+    [a, b].forEach(function (x) { if (x.items && !x.v10 && Shiori.remapItems(x)) x.v10 = 1; });
     var r = Math.max(a.resetAt || 0, b.resetAt || 0);
     if (r) { a = since(a, r); b = since(b, r); }
     var newer = (b.u || 0) > (a.u || 0) ? b : a;
@@ -39,7 +41,7 @@
       last: newer.last || a.last || b.last || null,
       xp: Math.max(a.xp || 0, b.xp || 0),
       reviews: Math.max(a.reviews || 0, b.reviews || 0),
-      v3: a.v3 || b.v3, v4: a.v4 || b.v4, v5: a.v5 || b.v5, v6: a.v6 || b.v6, v7: a.v7 || b.v7, v8: a.v8 || b.v8, v9: a.v9 || b.v9,
+      v3: a.v3 || b.v3, v4: a.v4 || b.v4, v5: a.v5 || b.v5, v6: a.v6 || b.v6, v7: a.v7 || b.v7, v8: a.v8 || b.v8, v9: a.v9 || b.v9, v10: a.v10 || b.v10,
       rd: union(a.rd, b.rd, Math.max),
       lr: union(a.lr, b.lr, function (x, y) { return (y.t || 0) > (x.t || 0) ? y : x; }),
       wd: (a.wd || b.wd) ? drill(a.wd || {}, b.wd || {}, newer.wd || a.wd || b.wd) : undefined,

@@ -416,6 +416,7 @@ kbd { font: 600 .75rem var(--s-f-ui); padding: 1px 7px; border-radius: 5px; bord
 .sp-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px dashed var(--s-line); font-size: .92rem; font-weight: 700; }
 .sp-row small { display: block; font-weight: 400; font-size: .78rem; color: var(--s-ink-faint); margin-top: 2px; }
 .sp-row .toggle { padding: 6px 8px; flex: none; }
+.sp-select { flex: 0 1 auto; max-width: 190px; min-width: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--s-line); background: var(--s-card2); color: var(--s-ink); font: 600 .82rem var(--s-f-ui); text-overflow: ellipsis; }
 .sp-vol { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .sp-vol input { width: 120px; accent-color: var(--s-ai-deep); }
 .sp-vol output { font: 700 .8rem var(--s-f-ui); color: var(--s-ink-soft); min-width: 3.2em; text-align: right; }

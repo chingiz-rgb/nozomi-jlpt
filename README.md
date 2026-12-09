@@ -12,7 +12,7 @@ Built by two students of the same department at Kyoto University of Advanced Sci
 
 - **N5–N1 content:** grammar, kanji and vocabulary split into small sets (10 grammar points, 15 kanji or 20 words per set)
 - **Spaced-repetition reviews:** cards come back after 1, 3, 7, 14, 30, 60 and 120 days, with a little random jitter so reviews don't pile up on the same day
-- **Reading and listening practice** with original passages and dialogues, voiced with natural Japanese voices (VOICEVOX) or the device's own voice
+- **Reading and listening practice** with original passages and dialogues, read aloud by one Japanese voice (the device's speech synthesis) used everywhere on the site
 - **Mock tests** for each level in the JLPT question format, plus checking answers for the official JLPT practice workbooks
 - **Exam plan:** set your exam date and get a daily target countdown
 - **Accounts and sync:** sign in to keep progress across devices. Without an account, everything works offline in the browser.
@@ -22,7 +22,7 @@ Built by two students of the same department at Kyoto University of Advanced Sci
 - Plain **HTML, CSS and JavaScript**: no framework and no build step, so pages load fast
 - **Supabase** (PostgreSQL + Auth) for accounts and progress sync, protected by row-level security so each user can only read and write their own progress (`supabase/schema.sql`)
 - **Vercel** for hosting
-- Audio is pre-generated with VOICEVOX and packed into a few MP3 files with JSON offset indexes, so one download covers many phrases
+- Speech uses the browser's speech synthesis with a single Japanese voice everywhere (selectable in Settings)
 
 ```
 index.html, level.html, study.html, deck.html, review.html,
@@ -50,7 +50,7 @@ To use your own Supabase project, run `supabase/schema.sql` in it and put the pr
 
 - Kanji: [KANJIDIC](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) (EDRDG, CC BY-SA 4.0), levelled by the official pre-2010 JLPT kanji lists
 - Vocabulary lists: Jonathan Waller, [tanos.co.uk](http://www.tanos.co.uk/jlpt/) (CC BY)
-- Voices: VOICEVOX:冥鳴ひまり, VOICEVOX:玄野武宏, VOICEVOX:No.7
+- Vocabulary and grammar levels: [JLPT Sensei](https://jlptsensei.com) lists
 - Listening, reading and mock tests are original practice material
 - For the official JLPT workbooks only the answer keys are stored; the papers themselves load from [jlpt.jp](https://www.jlpt.jp)
 

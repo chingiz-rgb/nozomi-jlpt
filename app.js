@@ -82,6 +82,8 @@
     }
     // v9: kanji decks were re-levelled to the official lists; progress moves with its character
     if (!s.v9 && remapKanji(s)) s.v9 = 1;
+    // v10: vocabulary and grammar re-levelled to the JLPT Sensei lists; progress moves with its word / grammar point
+    if (!s.v10 && remapItems(s)) s.v10 = 1;
     cacheRaw = raw; cacheObj = s;
     return s;
   }
@@ -98,6 +100,25 @@
       delete s.items[id];
     }
     for (var n in moved) s.items[n] = moved[n];
+    return true;
+  }
+  // manifest.remap10: old id → new id (null = no longer on the site) for every word / grammar point whose id changed
+  // when the decks were re-levelled to the JLPT Sensei lists. Also used by sync.js on older account copies.
+  function remapItems(s) {
+    var R = (window.SHIORI_MANIFEST || {}).remap10;
+    if (!R || !s || !s.items) return false;
+    function move(map) {
+      var out = {}, moved = {}, id;
+      for (id in map) { if (R.hasOwnProperty(id)) { if (R[id]) moved[R[id]] = map[id]; } else out[id] = map[id]; }
+      for (id in moved) out[id] = moved[id];
+      return out;
+    }
+    s.items = move(s.items);
+    if (s.wd && s.wd.w) s.wd.w = move(s.wd.w);                     // N2 word drill answers are keyed by word id too
+    try {
+      var o = JSON.parse(localStorage.getItem('shiori_wd_order') || 'null');
+      if (o && o.length) localStorage.setItem('shiori_wd_order', JSON.stringify(o.map(function (id) { return R.hasOwnProperty(id) ? R[id] : id; }).filter(Boolean)));
+    } catch (e) {}
     return true;
   }
   // every save also tells the cloud sync (sync.js) that progress changed; quiet saves come from the sync itself
@@ -499,146 +520,49 @@
     shuffle: '<path d="M4 7h3c4 0 6 10 10 10h3M14 8.3C15 7.5 16 7 17 7h3M4 17h3c1.5 0 2.7-1.4 3.8-3"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/>'
   };
 
-  /* ---------- voice (browser speech synthesis) ---------- */
-  // one main voice, plus separate voices for the women (F), men (M) and narrator (N) in listening dialogues
-  // Only "natural" voices are used for dialogue (Google, Edge's Online/Natural voices, Apple's Kyoko/O-ren …): the old
-  // desktop voices (Ayumi, Ichiro …) sound robotic. With one natural voice, the man is that voice at a lower pitch.
-  var voice = null, enVoice = null, VOICES = { F: null, M: null, N: null }, TUNE = { F: {}, M: {}, N: {} };
-  var MALE = /ichiro|keita|kenji|otoya|daichi|naoki|takumi|hattori|\bmale/i, NATURAL = /natural|online|google|kyoko|o-ren|nanami|siri|neural|premium|enhanced/i;
+  /* ---------- voice: one Japanese voice everywhere ---------- */
+  // Everything Japanese on the site (cards, examples, grammar, listening, mock tests, interview) is read by the SAME
+  // voice — your device's speech synthesis — so you only ever have to get used to one clear speaker. You can pick
+  // which one in Settings; otherwise the clearest one available is chosen. English (meanings and translations in
+  // Listen mode) needs an English voice: that is the only other voice used.
+  var voice = null, enVoice = null;
+  var CLEAR = /google|nanami|kyoko|o-ren|natural|online|neural|premium|enhanced|siri/i;
+  function jaVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    return speechSynthesis.getVoices().filter(function (v) { return /^ja/i.test(v.lang); });
+  }
   function pickVoice() {
     if (!('speechSynthesis' in window)) return;
-    var vs = speechSynthesis.getVoices().filter(function (v) { return /^ja/i.test(v.lang); });
+    var vs = jaVoices(), want = setting('voiceJa');
     vs.sort(function (a, b) { return score(b) - score(a); });
-    voice = vs[0] || null;
-    var nat = vs.filter(function (v) { return NATURAL.test(v.name); }), pool = nat.length ? nat : vs;
-    var m = pool.filter(function (v) { return MALE.test(v.name); }), f = pool.filter(function (v) { return !MALE.test(v.name); });
-    VOICES.F = f[0] || pool[0] || voice;
-    VOICES.M = m[0] || VOICES.F;
-    VOICES.N = f.filter(function (v) { return v !== VOICES.F; })[0] || VOICES.F;
-    TUNE.M = m[0] ? {} : { pitch: 0.72, rate: 0.97 };                 // same voice as the woman: lower and a touch slower
-    TUNE.N = VOICES.N === VOICES.F ? { pitch: 0.95, rate: 0.94 } : { rate: 0.96 };   // calm announcer pace
-    function score(v) { return (NATURAL.test(v.name) ? 4 : 0) + (v.localService ? 0 : 1); }
-    // English (Listen mode reads the meanings and translations): a natural US/UK voice if there is one
+    voice = (want && vs.filter(function (v) { return v.name === want; })[0]) || vs[0] || null;
+    function score(v) { return (CLEAR.test(v.name) ? 4 : 0) + (v.localService ? 0 : 1) + (/ja[-_]JP/i.test(v.lang) ? 1 : 0); }
     var en = speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
     en.sort(function (a, b) { return enScore(b) - enScore(a); });
     enVoice = en[0] || null;
     function enScore(v) { return score(v) * 2 + (/en[-_]US/i.test(v.lang) ? 2 : /en[-_]GB/i.test(v.lang) ? 1 : 0); }
   }
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-  function canSpeak() { return 'speechSynthesis' in window || /^https?:$/.test(location.protocol); }
-  // speech-friendly text: no 〜, "A / B" read as two items, okurigana brackets dropped (ひと(つ) → ひとつ)
+  function canSpeak() { return 'speechSynthesis' in window; }
   // listening (practice + mock tests) always plays at the level's own speed, like the real exam — the speed setting
-  // is only for cards and reading. Values are in the same units as the setting (0.9 = recorded speed).
+  // is only for cards and reading. Values are in the same units as the setting (0.9 = Normal).
   var LISTEN_RATE = { n5: 0.77, n4: 0.81, n3: 0.86, n2: 0.9, n1: 0.95 };
+  // speech-friendly text: no 〜, "A / B" read as two items, okurigana brackets dropped (ひと(つ) → ひとつ)
   function sayableEn(t) { return String(t || '').replace(/[〜～~]/g, '').replace(/\s*[\/;；]\s*/g, ', ').replace(/[()]/g, '').trim(); }
   function sayable(t) { return String(t || '').replace(/[〜～\-]/g, '').replace(/\s*[\/／;；]\s*/g, '、').replace(/[()（）]/g, '').trim(); }
-  var utters = [], speakToken = 0;                         // kept referenced: Chrome drops utterances that get garbage-collected
-  // text: a string, an array, or parts joined with "|" — each part is read in turn with a short pause.
-  // A part can also be { t: text, sp: 'F' | 'M' | 'N' } to pick a speaker; opts.rate overrides the speed setting.
-  // returns a promise that resolves when everything has been read (or was cut off)
-  /* recorded voice: every phrase the site reads was voiced ahead of time with VOICEVOX and packed into audio/p<N>.mp3;
-     audio/i<c>.json maps a clip hash to [pack, offset, length] and the clip is fetched with a range request.
-     A phrase without a recording (or no network / file://) is read by the browser voice instead. */
-  var AUDIO_V = 1794722763;                                                 // bump when audio/ is regenerated
-  var ttsOk = /^https?:$/.test(location.protocol);
-  var player = null, shards = {}, clipUrls = {};
   // separate loudness for the Japanese voice and the English (meaning) voice, 0–1; English starts a bit quieter
   function volume(en) { var v = setting(en ? 'volEn' : 'volJa'); return typeof v === 'number' ? v : en ? 0.6 : 1; }
-  function useTts() { return ttsOk && setting('tts') !== false; }
-  // 64-bit string hash (cyrb53-style) — must match the generator's clipHash()
-  function clipHash(s) {
-    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-    for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return ('000000' + (h2 >>> 0).toString(36)).slice(-7) + ('000000' + (h1 >>> 0).toString(36)).slice(-7);
-  }
-  function shard(c) {
-    if (!shards[c]) shards[c] = fetch('audio/i' + c + '.json?v=' + AUDIO_V).then(function (r) {
-      if (!r.ok) throw new Error('index ' + r.status); return r.json();
-    }).catch(function (e) { delete shards[c]; throw e; });
-    return shards[c];
-  }
-  function lookup(key) { var h = clipHash(key); return shard(h[0]).then(function (ix) { return ix[h] || null; }); }
-  // listening (opts.level) has its own recordings made at that level's exam speed: played as-is, never time-stretched
-  // (the browser's stretching crackles). Returns { loc, rate } or null.
-  function findClip(p, opts, rate) {
-    var sp = p.sp || 'F';
-    var plainClip = function () { return lookup(sp + '|' + p.t).then(function (l) { return l && { loc: l, rate: rate }; }); };
-    if (!opts.level) return plainClip();
-    return lookup(sp + '@' + opts.level + '|' + p.t).then(function (l) { return l ? { loc: l, rate: 1 } : plainClip(); });
-  }
-  function clipUrl(loc) {
-    var key = loc.join(':');
-    if (!clipUrls[key]) clipUrls[key] = fetch('audio/p' + loc[0] + '.mp3?v=' + AUDIO_V, { headers: { Range: 'bytes=' + loc[1] + '-' + (loc[1] + loc[2] - 1) } }).then(function (r) {
-      if (!r.ok) throw new Error('audio ' + r.status);
-      return r.arrayBuffer().then(function (b) {
-        if (r.status !== 206) b = b.slice(loc[1], loc[1] + loc[2]);                  // server ignored the range
-        return URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' }));
-      });
-    }).catch(function (e) { delete clipUrls[key]; throw e; });
-    return clipUrls[key];
-  }
-  // iPhone only lets audio play from an element first started by a tap: unlock one shared player on the first touch
-  function getPlayer() { if (!player) { player = new Audio(); player.preload = 'auto'; } return player; }
-  document.addEventListener('pointerdown', function unlock() {
-    document.removeEventListener('pointerdown', unlock, true);
-    if (!useTts()) return;
-    var a = getPlayer(); a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
-    var pr = a.play(); if (pr && pr.catch) pr.catch(function () {});
-  }, true);
-  function speakTts(parts, btn, opts, token) {
-    var rate = (opts.rate || setting('rate') || 0.9) / 0.9, a = getPlayer();   // recorded at "Normal" (0.9)
-    if (btn) btn.classList.add('speaking');
-    function off() { if (btn) btn.classList.remove('speaking'); }
-    return Promise.all(parts.map(function (p) { return findClip(p, opts, rate); })).then(function (found) {
-      var locs = found.map(function (f) { return f && f.loc; });
-      if (token !== speakToken) return off();
-      if (locs.some(function (l) { return !l; })) { off(); return speakBrowser(parts, btn, opts); }  // not recorded: one voice for the whole phrase
-      return new Promise(function (done, fail) {
-        function play(i) {
-          if (token !== speakToken || i >= locs.length) { off(); return done(); }
-          clipUrl(locs[i]).then(function (src) {
-            if (token !== speakToken) { off(); return done(); }
-            if (locs[i + 1]) clipUrl(locs[i + 1]).catch(function () {});          // load the next part while this one plays
-            a.onended = function () { setTimeout(function () { play(i + 1); }, 220); };
-            a.onerror = function () { fail(i); };
-            a.src = src; a.playbackRate = found[i].rate; a.volume = volume(false);
-            if ('preservesPitch' in a) a.preservesPitch = true;
-            var pr = a.play();
-            if (opts.onpart) opts.onpart(i);
-            if (pr && pr.catch) pr.catch(function (e) { if (e && e.name === 'AbortError') return; fail(i); });
-          }, function () { fail(i); });
-        }
-        play(0);
-      }).catch(function (from) {
-        off(); if (token !== speakToken) return;
-        return speakBrowser(parts.slice(from || 0), btn, opts);
-      });
-    }, function () {                                                           // index unreachable: browser voice from now on
-      off(); if (token !== speakToken) return;
-      ttsOk = false; return speakBrowser(parts, btn, opts);
-    });
-  }
+  var utters = [], speakToken = 0;                         // kept referenced: Chrome drops utterances that get garbage-collected
+  // text: a string, an array, or parts joined with "|" — each part is read in turn with a short pause.
+  // A part can also be { t: text, en: true } for English; opts.rate overrides the speed setting.
+  // returns a promise that resolves when everything has been read (or was cut off)
   function speak(text, btn, opts) {
     opts = opts || {};
     if (!canSpeak() || !text) return Promise.resolve();
     var parts = (Array.isArray(text) ? text : String(text).split('|')).map(function (p) {
-      return typeof p === 'object' ? (p.en ? { t: sayableEn(p.t), en: true } : { t: sayable(p.t), sp: p.sp }) : { t: sayable(p) };
+      return typeof p === 'object' ? (p.en ? { t: sayableEn(p.t), en: true } : { t: sayable(p.t) }) : { t: sayable(p) };
     }).filter(function (p) { return p.t; });
     if (!parts.length) return Promise.resolve();
-    if (useTts() && !parts.some(function (p) { return p.en; })) {      // English is never recorded: browser voice
-      var token = ++speakToken;
-      if ('speechSynthesis' in window) speechSynthesis.cancel();
-      if (player) { player.pause(); if (player.onended) player.onended(); }  // the cut-off call's promise resolves
-      Array.prototype.forEach.call(document.querySelectorAll('.speaking'), function (x) { x.classList.remove('speaking'); });
-      return speakTts(parts, btn, opts, token);
-    }
-    if (player && !player.paused) { player.pause(); if (player.onended) player.onended(); }   // a recorded clip still playing
-    return speakBrowser(parts, btn, opts);
-  }
-  function speakBrowser(parts, btn, opts) {
-    if (!('speechSynthesis' in window)) { if (btn) btn.classList.remove('speaking'); return Promise.resolve(); }
     if (!voice) pickVoice();
     var busy = speechSynthesis.speaking || speechSynthesis.pending, token = ++speakToken, tries = 0;
     speechSynthesis.cancel();
@@ -648,9 +572,10 @@
         if (token !== speakToken) return done();
         var rate = opts.rate || setting('rate') || 0.9, started = false;
         utters = parts.map(function (p) {
-          var u = new SpeechSynthesisUtterance(p.t), v = p.sp ? VOICES[p.sp] || voice : voice, tn = p.sp ? TUNE[p.sp] : {};
-          if (p.en) { v = enVoice; tn = { rate: 1.08 }; }
-          u.lang = p.en ? (v ? v.lang : 'en-US') : 'ja-JP'; u.rate = rate * (tn.rate || 1); u.pitch = tn.pitch || 1; u.volume = volume(p.en); if (v) u.voice = v;
+          var u = new SpeechSynthesisUtterance(p.t), v = p.en ? enVoice : voice;
+          u.lang = p.en ? (v ? v.lang : 'en-US') : (v ? v.lang : 'ja-JP');
+          u.rate = p.en ? rate * 1.08 : rate; u.pitch = 1; u.volume = volume(p.en);
+          if (v) u.voice = v;
           return u;
         });
         utters.forEach(function (u, i) { u.onstart = function () { started = true; if (opts.onpart) opts.onpart(i); }; });
@@ -673,7 +598,7 @@
   function stopSpeaking() {
     speakToken++;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
-    if (player) { player.pause(); if (player.onended) player.onended(); }   // lets a waiting speak() promise resolve
+    Array.prototype.forEach.call(document.querySelectorAll('.speaking'), function (x) { x.classList.remove('speaking'); });
   }
   function speakBtn(text, label) {
     if (Array.isArray(text)) text = text.filter(Boolean).join('|');
@@ -690,6 +615,13 @@
   function setTheme(t) {
     document.documentElement.dataset.theme = t;
     try { localStorage.setItem('shiori_theme', t); } catch (e) {}
+  }
+  // the Japanese voices this device has; "Automatic" = the clearest one
+  function voiceSelect() {
+    var vs = jaVoices(), cur = voice ? voice.name : '', want = setting('voiceJa') || '';
+    if (!vs.length) return '<span class="muted" style="font-size:.85rem">' + (canSpeak() ? 'Loading voices…' : 'Not available in this browser') + '</span>';
+    return '<select id="spVoice" class="sp-select" aria-label="Japanese voice"><option value=""' + (want ? '' : ' selected') + '>Automatic' + (cur && !want ? ' (' + esc(cur.replace(/^Microsoft\s+|\s*\(.*\)$|\s+-\s+.*$/g, '')) + ')' : '') + '</option>' +
+      vs.map(function (v) { return '<option value="' + esc(v.name) + '"' + (v.name === want ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select>';
   }
   function openSettings() {
     var old = document.querySelector('.settings-pop');
@@ -709,8 +641,7 @@
       '<div class="sp-row"><span>Theme</span>' + seg('theme', [['light', 'Light'], ['dark', 'Dark']], theme) + '</div>' +
       '<div class="sp-row"><span>Play sound automatically<small>Reads the card aloud when you flip a flashcard or go to the next Browse card. Quizzes stay silent so they don’t give the answer away</small></span>' +
         '<button class="toggle" type="button" id="spAuto" aria-label="Play sound automatically" aria-pressed="' + (setting('autoplay') !== false) + '"><span class="sw"></span></button></div>' +
-      '<div class="sp-row"><span>Natural voice<small>Recorded Japanese voices (VOICEVOX). Off = your device’s own voice</small></span>' +
-        '<button class="toggle" type="button" id="spTts" aria-label="Natural voice" aria-pressed="' + (setting('tts') !== false) + '"><span class="sw"></span></button></div>' +
+      '<div class="sp-row"><span>Voice<small>One voice reads all Japanese on the site</small></span>' + voiceSelect() + '</div>' +
       '<div class="sp-row"><span>Voice speed<small>Cards, grammar examples and reading. Listening always plays at its level’s exam speed</small></span>' + seg('rate', [[0.7, 'Slow'], [0.9, 'Normal'], [1.1, 'Fast']], rate) + '</div>' +
       '<div class="sp-row"><span>Japanese volume</span>' + slider('volJa', volume(false), 'Japanese volume') + '</div>' +
       '<div class="sp-row"><span>English volume<small>The English meanings read in Listen mode</small></span>' + slider('volEn', volume(true), 'English volume') + '</div>' +
@@ -723,9 +654,10 @@
     document.addEventListener('click', outside, true); document.addEventListener('keydown', esc);
     el.querySelector('.sp-close').onclick = close;
     el.querySelector('#spAuto').onclick = function () { var on = this.getAttribute('aria-pressed') !== 'true'; this.setAttribute('aria-pressed', on); setting('autoplay', on); };
-    el.querySelector('#spTts').onclick = function () { var on = this.getAttribute('aria-pressed') !== 'true'; this.setAttribute('aria-pressed', on); setting('tts', on); if (on) ttsOk = /^https?:$/.test(location.protocol); speak('この声で読みます。'); };
+    var vsel = el.querySelector('#spVoice');
+    if (vsel) vsel.onchange = function () { setting('voiceJa', vsel.value || null); pickVoice(); speak('この声で読みます。'); };
     Array.prototype.forEach.call(el.querySelectorAll('[data-vol]'), function (r) {
-      r.oninput = function () { r.nextSibling.textContent = r.value + '%'; setting(r.dataset.vol, r.value / 100); if (player && r.dataset.vol === 'volJa') player.volume = r.value / 100; };
+      r.oninput = function () { r.nextSibling.textContent = r.value + '%'; setting(r.dataset.vol, r.value / 100); };
       r.onchange = function () { speak(r.dataset.vol === 'volEn' ? [{ t: 'This is the English voice.', en: true }] : 'この音量で読みます。'); };
     });
     Array.prototype.forEach.call(el.querySelectorAll('.seg button'), function (b) {
@@ -806,7 +738,7 @@
   function footer() {
     return '<footer class="site-footer">Nozomi · JLPT 学習帳 · 一日一歩<br>' +
       'Kanji: KANJIDIC (EDRDG, CC BY-SA 4.0), levelled by the official pre-2010 JLPT kanji lists. Vocabulary lists: Jonathan Waller, tanos.co.uk (CC BY). ' +
-      'Listening, reading and mock tests are original practice material. Voices: VOICEVOX:冥鳴ひまり, VOICEVOX:玄野武宏, VOICEVOX:No.7. ' +
+      'Vocabulary and grammar levels follow JLPT Sensei (jlptsensei.com). Listening, reading and mock tests are original practice material. ' +
       'Unofficial — the JLPT does not publish official lists.</footer>';
   }
   function mount(active, level, deck) {
@@ -823,7 +755,7 @@
     LEVELS: LEVELS, LEVEL_INFO: LEVEL_INFO, LISTEN_RATE: LISTEN_RATE, DECKS: DECKS, DECK_ORDER: DECK_ORDER, ICONS: ICONS,
     load: load, sets: sets, params: params, record: record, practice: practice, itemState: itemState,
     recordLR: recordLR, lrState: lrState, saveTest: saveTest, testHistory: testHistory, SECTIONS: SECTIONS,
-    markMastered: markMastered, isMarked: isMarked, twinsOf: twinsOf, remapKanji: remapKanji, nextTask: nextTask, setsFor: setsFor, twoStep: twoStep, deckIds: deckIds, markedCount: markedCount,
+    markMastered: markMastered, isMarked: isMarked, twinsOf: twinsOf, remapKanji: remapKanji, remapItems: remapItems, nextTask: nextTask, setsFor: setsFor, twoStep: twoStep, deckIds: deckIds, markedCount: markedCount,
     game: game, dueIds: dueIds, award: award, completeSet: completeSet, perfectQuiz: perfectQuiz, STAMPS: STAMPS, XP: XP, goal: goal,
     deckMastered: deckMastered, setProgress: setProgress, setCount: setCount, nextSet: nextSet, totalMastered: totalMastered, reviewedToday: reviewedToday,
     setLast: setLast, getLast: getLast, setting: setting, examPlan: examPlan, nextExam: nextExam, isoDate: isoDate, DAY: DAY,
