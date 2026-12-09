@@ -130,9 +130,16 @@ h3.sr-h { font: 700 1.05rem var(--s-f-display); margin: 22px 0 10px; }
     history.replaceState(null, '', q ? '?q=' + encodeURIComponent(q) : location.pathname);
     if (!q) { res.innerHTML = ''; return; }
     if (!ENTRIES) { res.innerHTML = '<div class="empty">Loading the dictionary…</div>'; return ShioriTap.load(function () { prepare(); run(); }); }
-    var latin = /^[a-z\s'\-āīūēōâîûêô]+$/i.test(q), jp = latin ? toKana(q.replace(/\s+/g, '')) : hira(q), en = latin ? q.toLowerCase() : '';
+    var latin = /^[a-z\s'\-āīūēōâîûêô]+$/i.test(q), en = latin ? q.toLowerCase() : '';
+    // romaji: also try n before y/vowel as ん (honya → ほんや as well as ほにゃ)
+    var jps = latin ? [toKana(q.replace(/\s+/g, '')), toKana(q.replace(/\s+/g, '').replace(/n(?=[yaiueo])/gi, "n'"))] : [hira(q)];
+    jps = jps.filter(function (x, i) { return x && jps.indexOf(x) === i; });
     var hits = [];
-    ENTRIES.forEach(function (x) { var s = score(x, jp, en); if (s) hits.push([s, x]); });
+    ENTRIES.forEach(function (x) {
+      var s = en ? score(x, '', en) : 0;
+      (jps.length ? jps : ['']).forEach(function (j) { if (j) s = Math.max(s, score(x, j, en)); });
+      if (s) hits.push([s, x]);
+    });
     hits.sort(function (a, b) { return b[0] - a[0] || a[1].ws[0].length - b[1].ws[0].length; });
     hits = hits.slice(0, 60).map(function (h) { return h[1]; });
     var site = hits.filter(function (x) { return x.site; }), dict = hits.filter(function (x) { return !x.site; });
