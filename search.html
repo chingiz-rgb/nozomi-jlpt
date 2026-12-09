@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Search | Nozomi</title>
+<script>try{var t=localStorage.getItem('shiori_theme');document.documentElement.dataset.theme=t||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
+<link rel="stylesheet" href="shiori.css">
+<script src="data/manifest.js"></script>
+<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="sync.js"></script>
+<script src="cards.js"></script>
+<script src="tap.js"></script>
+<style>
+.sr-box { display: flex; gap: 10px; align-items: center; padding: 10px 14px; margin-bottom: 8px; }
+.sr-box svg { width: 22px; height: 22px; color: var(--s-ink-faint); flex: none; }
+.sr-box input { flex: 1; min-width: 0; border: 0; background: transparent; font: 500 1.25rem var(--s-f-ui); color: var(--s-ink); outline: none; padding: 6px 0; }
+.sr-hint { font-size: .85rem; color: var(--s-ink-faint); margin: 0 4px 18px; }
+.sr-list { display: grid; gap: 10px; }
+.sr-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.sr-row .w { font: 700 1.4rem/1.3 var(--s-f-display); min-width: 100px; }
+.sr-row .r { font-size: .88rem; color: var(--s-ai-deep); }
+.sr-row .m { flex: 1; min-width: 0; }
+.sr-row .tag { display: inline-block; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--s-ink-faint); margin-top: 3px; }
+.sr-row .tag.site { color: var(--s-ai-deep); font-weight: 700; }
+.sr-row .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.sr-row .wp-save.on { background: var(--s-matcha-soft); border-color: var(--s-matcha-line); color: var(--s-matcha-text); }
+h3.sr-h { font: 700 1.05rem var(--s-f-display); margin: 22px 0 10px; }
+@media (max-width: 640px) { .sr-row { flex-wrap: wrap; } .sr-row .w { min-width: 0; } }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<main class="wrap" id="main">
+  <section class="page-head"><div style="flex:1"><h1>Search <span class="jp muted" style="font-size:1.3rem">検索</span></h1>
+    <p>Every word, kanji and grammar point on the site, plus a general dictionary for everything else.</p></div></section>
+  <label class="panel sr-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="q" type="search" placeholder="食べる, たべる, taberu or “to eat”" autocomplete="off" autofocus aria-label="Search"></label>
+  <div class="sr-hint">Japanese, romaji or English. Results from the JLPT lists come first and open their study set.</div>
+  <div id="res"></div>
+</main>
+<div id="foot"></div>
+
+<script>
+(function () {
+  var S = Shiori, input = document.getElementById('q'), res = document.getElementById('res');
+  S.mount('search');
+  var DECK = { n: 'vocab', k: 'kanji', g: 'grammar' }, NAME = { vocab: 'Vocabulary', kanji: 'Kanji', grammar: 'Grammar' };
+
+  /* romaji → hiragana (Hepburn and common keyboard spellings) */
+  var R = {}, V = 'aiueo';
+  'k:かきくけこ s:さしすせそ t:たちつてと n:なにぬねの h:はひふへほ m:まみむめも r:らりるれろ g:がぎぐげご z:ざじずぜぞ d:だぢづでど b:ばびぶべぼ p:ぱぴぷぺぽ y:や.ゆ.よ w:わ...を'
+    .split(' ').forEach(function (x) { var c = x.split(':'); for (var i = 0; i < 5; i++) if (c[1][i] !== '.') R[c[0] + V[i]] = c[1][i]; });
+  'あいうえお'.split('').forEach(function (k, i) { R[V[i]] = k; });
+  'ky:き gy:ぎ sh:し j:じ ch:ち ny:に hy:ひ by:び py:ぴ my:み ry:り'.split(' ').forEach(function (x) {
+    var c = x.split(':'); R[c[0] + 'a'] = c[1] + 'ゃ'; R[c[0] + 'u'] = c[1] + 'ゅ'; R[c[0] + 'o'] = c[1] + 'ょ';
+  });
+  R.shi = 'し'; R.chi = 'ち'; R.tsu = 'つ'; R.fu = 'ふ'; R.ji = 'じ'; R.she = 'しぇ'; R.che = 'ちぇ'; R.je = 'じぇ'; R.sy = ''; R.si = 'し'; R.ti = 'ち'; R.tu = 'つ'; R.hu = 'ふ'; R.zi = 'じ'; R.di = 'ぢ'; R.du = 'づ'; R.wo = 'を';
+  R.jya = 'じゃ'; R.jyu = 'じゅ'; R.jyo = 'じょ'; R.cha = 'ちゃ'; R.chu = 'ちゅ'; R.cho = 'ちょ'; R.sha = 'しゃ'; R.shu = 'しゅ'; R.sho = 'しょ'; R.ja = 'じゃ'; R.ju = 'じゅ'; R.jo = 'じょ';
+  R.fa = 'ふぁ'; R.fi = 'ふぃ'; R.fe = 'ふぇ'; R.fo = 'ふぉ'; R['-'] = 'ー';
+  function toKana(s) {
+    s = s.toLowerCase().replace(/[āâ]/g, 'aa').replace(/[īî]/g, 'ii').replace(/[ūû]/g, 'uu').replace(/[ēê]/g, 'ee').replace(/[ōô]/g, 'ou');
+    var out = '', i = 0;
+    while (i < s.length) {
+      var c = s[i];
+      if (c === 'n' && (s[i + 1] === "'" || i + 1 === s.length || (!/[aiueoy]/.test(s[i + 1])))) { out += 'ん'; i += s[i + 1] === "'" || s[i + 1] === 'n' && !/[aiueoy]/.test(s[i + 2] || '') ? 2 : 1; continue; }
+      if (c === s[i + 1] && /[bcdfghjkmpqrstvwxz]/.test(c)) { out += 'っ'; i++; continue; }
+      var hit = '';
+      for (var n = 3; n >= 1; n--) { if (R[s.substr(i, n)] !== undefined) { hit = s.substr(i, n); break; } }
+      if (!hit) return null;
+      out += R[hit]; i += hit.length;
+    }
+    return out;
+  }
+  function hira(s) { return s.replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }); }
+
+  /* search */
+  var ENTRIES = null;
+  function prepare() {
+    ENTRIES = [];
+    (window.SHIORI_DICT || []).forEach(function (e) { ENTRIES.push({ e: e, site: true, ws: e[0].split(/[;；\/／]/).map(clean), rs: e[3][0] === 'k' ? kanjiReads(e[1]) : e[1].split(/[;；\/／、]/).map(clean), mean: e[2].toLowerCase() }); });
+    (window.SHIORI_JDICT || []).forEach(function (e) { ENTRIES.push({ e: e, site: false, ws: e[0].split(';'), rs: e[1] ? e[1].split(';') : [], mean: e[2].toLowerCase() }); });
+  }
+  function clean(x) { return x.replace(/[〜～]|\s*\(.*?\)/g, '').replace(/[a-z]+$/i, '').trim(); }
+  function kanjiReads(r) { return r.split('・').map(function (x) { return hira(x.replace(/[()（）.]/g, '')); }); }
+  function score(x, jp, en) {
+    var best = 0, i;
+    if (jp) {
+      var forms = x.ws.concat(x.rs.map(hira));
+      for (i = 0; i < forms.length; i++) {
+        var f = hira(forms[i]); if (!f) continue;
+        if (f === jp) best = Math.max(best, x.e[3][0] === 'k' && i > 0 ? 70 : 100);   // a kanji's own reading ranks below the word
+        else if (jp.length >= 1 && f.indexOf(jp) === 0 && x.e[3][0] !== 'k') best = Math.max(best, 60 - Math.min(20, f.length - jp.length));
+        else if (jp.length >= 2 && f.indexOf(jp) > 0 && x.e[3][0] !== 'k') best = Math.max(best, 25);
+      }
+    }
+    if (en && en.length >= 2) {
+      var gl = x.mean.split(/\s*[;,]\s*/);
+      for (i = 0; i < gl.length; i++) {
+        var g = gl[i].replace(/^(to|a|an|the) /, '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
+        if (g === en || gl[i] === en) { best = Math.max(best, 90 - i); break; }
+      }
+      if (best < 50 && new RegExp('(^|[^a-z])' + en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z]|$)').test(x.mean)) best = Math.max(best, 45);
+    }
+    if (!best) return 0;
+    return best + (x.site ? 20 + (+x.e[3][1] || 0) : 0) + (/c$/.test(x.e[3]) ? 3 : 0);   // easier levels (N5) first
+  }
+  function setLink(id) {
+    var m = /^(n\d)([gkv])(\d+)$/.exec(id); if (!m) return '';
+    var deck = { g: 'grammar', k: 'kanji', v: 'vocab' }[m[2]], size = SHIORI_MANIFEST.setSize[deck];
+    return 'study.html?l=' + m[1] + '&d=' + deck + '&s=' + Math.min(Math.ceil(+m[3] / size), S.setCount(m[1], deck)) + '#' + id;
+  }
+  function row(x) {
+    var e = x.e, w = e[0].split(/[;；]/)[0].replace(/[a-z]+$/i, '').trim(), tag = e[3], site = x.site;
+    var level = site ? 'N' + (tag[0] === 'n' ? tag[1] : tag[1]) : '', deck = site ? DECK[tag[0]] : '';
+    var r = e[1] && tag[0] !== 'k' ? e[1] : '', saveable = !/^[gk]/.test(tag);
+    var sw = w, sr = r.split(/[;；\/／、]/)[0].trim();
+    return '<div class="panel sr-row"><div><div class="w">' + (tag[0] === 'g' ? S.esc(e[0].replace(/[a-z]+$/i, '')) : S.esc(w)) + '</div>' +
+      (r ? '<div class="r">' + S.esc(r) + '</div>' : tag[0] === 'k' ? '<div class="r">' + S.esc(e[1]) + '</div>' : '') + '</div>' +
+      '<div class="m">' + S.esc(e[2]) + '<br><span class="tag' + (site ? ' site' : '') + '">' + (site ? level + ' ' + NAME[deck] : 'Dictionary' + (/c$/.test(tag) ? ' · common word' : '')) + '</span></div>' +
+      '<div class="acts">' + (tag[0] !== 'g' ? S.speakBtn(sr || w, 'Listen to ' + w) : '') +
+      (saveable ? '<button class="btn btn-small wp-save' + (S.isSaved(sw) ? ' on' : '') + '" type="button" data-w="' + S.esc(sw) + '" data-r="' + S.esc(sr) + '" data-m="' + S.esc(e[2]) + '">' + (S.isSaved(sw) ? '✓ Saved' : '＋ Save') + '</button>' : '') +
+      (site && e[4] ? '<a class="btn btn-small btn-primary" href="' + setLink(e[4]) + '">Open</a>' : '') + '</div></div>';
+  }
+  var timer;
+  function run() {
+    var q = input.value.trim();
+    history.replaceState(null, '', q ? '?q=' + encodeURIComponent(q) : location.pathname);
+    if (!q) { res.innerHTML = ''; return; }
+    if (!ENTRIES) { res.innerHTML = '<div class="empty">Loading the dictionary…</div>'; return ShioriTap.load(function () { prepare(); run(); }); }
+    var latin = /^[a-z\s'\-āīūēōâîûêô]+$/i.test(q), jp = latin ? toKana(q.replace(/\s+/g, '')) : hira(q), en = latin ? q.toLowerCase() : '';
+    var hits = [];
+    ENTRIES.forEach(function (x) { var s = score(x, jp, en); if (s) hits.push([s, x]); });
+    hits.sort(function (a, b) { return b[0] - a[0] || a[1].ws[0].length - b[1].ws[0].length; });
+    hits = hits.slice(0, 60).map(function (h) { return h[1]; });
+    var site = hits.filter(function (x) { return x.site; }), dict = hits.filter(function (x) { return !x.site; });
+    res.innerHTML = !hits.length ? '<div class="panel empty">Nothing found for “' + S.esc(q) + '”.' + (latin && !jp ? '' : '') + '</div>' :
+      (site.length ? '<h3 class="sr-h">On Nozomi <small class="muted" style="font-weight:400">· ' + site.length + '</small></h3><div class="sr-list">' + site.map(row).join('') + '</div>' : '') +
+      (dict.length ? '<h3 class="sr-h">Dictionary <small class="muted" style="font-weight:400">· not in the JLPT lists here</small></h3><div class="sr-list">' + dict.map(row).join('') + '</div>' : '');
+  }
+  res.addEventListener('click', function (e) {
+    var b = e.target.closest('.wp-save'); if (!b) return;
+    if (S.isSaved(b.dataset.w)) { S.unsaveWord(b.dataset.w); b.classList.remove('on'); b.textContent = '＋ Save'; }
+    else { S.saveWord({ w: b.dataset.w, r: b.dataset.r, m: b.dataset.m }); b.classList.add('on'); b.textContent = '✓ Saved'; }
+  });
+  input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 180); });
+  var start = new URLSearchParams(location.search).get('q');
+  if (start) { input.value = start; run(); }
+  ShioriTap.load(function () { prepare(); if (input.value.trim()) run(); });   // start loading right away
+})();
+</script>
+</body>
+</html>

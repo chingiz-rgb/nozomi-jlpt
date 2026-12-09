@@ -454,18 +454,26 @@ a.paper:hover { transform: translateY(-2px); box-shadow: var(--s-shadow-lift); }
         x.lines.map(function (ln) { return '<div class="ls-line"><span class="ls-sp sp-' + ln.sp + '">' + { M: '男', F: '女', N: '—' }[ln.sp] + '</span><div><div class="ja tap">' + S.ruby(ln.ja) + '</div><div class="en">' + S.esc(ln.en || '') + '</div></div></div>'; }).join('') + '</div></details>' +
         (q.q ? '<div class="qline tap">' + S.ruby(q.q) + '</div>' : '');
     }
+    var wrongs = [];
     var review = paper.sections.map(function (s) {
       return '<h3 class="section-title jp" style="margin-top:22px">' + s.jp + '</h3>' + s.flat.map(function (q, i) {
         var a = s.ans[i], ok = a === q.answer, ul = function (t) { return S.ruby(t).replace(/\[\[([\s\S]*?)\]\]/g, '<u>$1</u>'); };
         var head = q.part.official ? '' : q.kind === 'listen' ? transcript(q) : q.html ? '<div class="qline tap">' + q.qhtml + '</div>' :
           (q.passage && (i === 0 || s.flat[i - 1].passage !== q.passage) ? '<div class="ex-passage tap' + (q.info ? ' info' : '') + '">' + ul(q.passage) + '</div>' : '') +
           (q.kind === 'usage' ? '<div class="headword tap">' + S.ruby(q.word || q.q) + '</div>' : q.q ? '<div class="qline tap">' + ul(q.q) + '</div>' : '');
-        return '<div class="panel rv' + (ok ? '' : ' bad') + '"><div><span class="qno">' + S.esc(q.label) + '</span><span class="jp muted">問題' + q.part.mondai + '</span></div>' + head +
+        var html = '<div class="panel rv' + (ok ? '' : ' bad') + '"><div><span class="qno">' + S.esc(q.label) + '</span><span class="jp muted">問題' + q.part.mondai + '</span></div>' + head +
           '<div class="ans">' + (a === undefined ? 'Not answered' : 'Your answer: <b>' + (a + 1) + (q.part.official ? '' : ' · ' + strip(q.options[a], q)) + '</b>') +
           (ok ? ' <span style="color:var(--s-matcha-text)">✓</span>' : ' · Correct: <b style="color:var(--s-matcha-text)">' + (q.answer + 1) + (q.part.official ? '' : ' · ' + strip(q.options[q.answer], q)) + '</b>') + '</div>' +
           (q.explain ? '<div class="why">' + (q.html ? q.explain : S.esc(q.explain)) + '</div>' : '') + '</div>';
+        if (!ok && !q.part.official) {
+          // the notebook copy always carries its passage (the review shows it only above the passage's first question)
+          var full = q.passage && q.kind !== 'listen' && !q.html && !(i === 0 || s.flat[i - 1].passage !== q.passage) ? '<div class="ex-passage tap' + (q.info ? ' info' : '') + '">' + ul(q.passage) + '</div>' : '';
+          wrongs.push({ l: L, title: paper.title + ' · ' + s.jp + ' ' + q.label, html: full ? html.replace(/^(<div class="panel rv[^"]*"><div>[\s\S]*?<\/div>)/, function (m) { return m + full; }) : html });
+        }
+        return html;
       }).join('');
     }).join('');
+    S.saveTestMistakes(wrongs);
     main.innerHTML = '<section class="page-head"><div class="deck-ic d-test" style="width:64px;height:64px;border-radius:16px">' + S.icon(S.SECTIONS.test.icon) + '</div><div style="flex:1">' +
       '<h1>' + total + ' / 180 · ' + S.esc(paper.title) + '</h1><p>' + L.toUpperCase() + ' pass mark: ' + PASS + ' / 180, and at least ' + (SPLIT ? '38 in 言語知識・読解 and 19 in 聴解' : '19 in every section') + '.</p></div></section>' +
       '<div class="t-score">' + parts.map(function (p) { return '<div class="panel"><b' + (p[1] < p[3] ? ' style="color:var(--s-shu-text)"' : '') + '>' + p[1] + '<small style="font-size:.9rem;color:var(--s-ink-faint)"> / ' + p[2] + '</small></b><span class="jp">' + p[0] + '</span></div>'; }).join('') + '</div>' +

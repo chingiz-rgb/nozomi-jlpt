@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notebook | Nozomi</title>
+<script>try{var t=localStorage.getItem('shiori_theme');document.documentElement.dataset.theme=t||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
+<link rel="stylesheet" href="shiori.css">
+<script src="data/manifest.js"></script>
+<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="sync.js"></script>
+<script src="cards.js"></script>
+<script src="tap.js"></script>
+<style>
+.nb-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.nb-tabs button { font: 700 .95rem var(--s-f-ui); padding: 9px 16px; border-radius: 999px; border: 1px solid var(--s-line); background: var(--s-card); color: var(--s-ink-soft); cursor: pointer; }
+.nb-tabs button.on { background: var(--s-ink); color: var(--s-paper); border-color: var(--s-ink); }
+.nb-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.nb-bar .muted { font-size: .88rem; }
+.nb-list { display: grid; gap: 10px; }
+.nb-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.nb-row .w { font: 700 1.35rem/1.3 var(--s-f-display); min-width: 110px; }
+.nb-row .r { font-size: .88rem; color: var(--s-ai-deep); }
+.nb-row .m { flex: 1; min-width: 0; }
+.nb-row .meta { font-size: .78rem; color: var(--s-ink-faint); }
+.nb-row .tag { font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--s-ink-faint); }
+.nb-row.fixed { opacity: .6; }
+.nb-x { width: 34px; height: 34px; }
+.nb-test summary { cursor: pointer; padding: 12px 16px; font-weight: 700; }
+.nb-test summary small { font-weight: 400; color: var(--s-ink-faint); margin-left: 6px; }
+.nb-test .rv { margin: 0 12px 12px; }
+h3.nb-h { font: 700 1.1rem var(--s-f-display); margin: 26px 0 10px; }
+@media (max-width: 640px) { .nb-row { flex-wrap: wrap; } .nb-row .w { min-width: 0; } }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<main class="wrap" id="main"></main>
+<div id="foot"></div>
+
+<script>
+(function () {
+  var S = Shiori, C = ShioriCards, H = C.H, main = document.getElementById('main');
+  var BY_LETTER = { g: 'grammar', k: 'kanji', v: 'vocab' };
+  S.mount('notebook');
+  var TAB = location.hash === '#mistakes' ? 'mistakes' : 'saved';
+
+  function ago(t) {
+    var d = Math.round((Date.now() - t) / S.DAY);
+    return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+  }
+  function until(t) {
+    if (!t) return '';
+    var d = Math.ceil((t - Date.now()) / S.DAY);
+    return d <= 0 ? 'due now' : d === 1 ? 'review tomorrow' : 'review in ' + d + ' days';
+  }
+  var X = S.icon('<path d="M6 6l12 12M18 6L6 18"/>');
+
+  function draw() {
+    var c = S.notebookCounts();
+    main.innerHTML = '<section class="page-head"><div class="deck-ic d-kanji" style="width:64px;height:64px;border-radius:16px">' + S.icon('<path d="M6 3h11a1 1 0 0 1 1 1v17l-6.5-4L5 21V4a1 1 0 0 1 1-1z"/>') + '</div>' +
+      '<div style="flex:1"><h1>Notebook <span class="jp muted" style="font-size:1.3rem">単語帳</span></h1>' +
+      '<p>Words you saved from sentences, and everything you got wrong — so you can go back to exactly what you don’t know yet.</p></div></section>' +
+      '<div class="nb-tabs"><button type="button" data-tab="saved"' + (TAB === 'saved' ? ' class="on"' : '') + '>Saved words · ' + c.saved + '</button>' +
+      '<button type="button" data-tab="mistakes"' + (TAB === 'mistakes' ? ' class="on"' : '') + '>Mistakes · ' + c.mistakes + '</button></div><div id="nb"></div>';
+    Array.prototype.forEach.call(main.querySelectorAll('[data-tab]'), function (b) {
+      b.onclick = function () { TAB = b.dataset.tab; history.replaceState(null, '', TAB === 'mistakes' ? '#mistakes' : '#'); draw(); };
+    });
+    if (TAB === 'saved') saved(); else mistakes();
+  }
+
+  /* ----- saved words ----- */
+  function saved() {
+    var box = document.getElementById('nb'), list = S.savedWords(), due = list.filter(function (x) { return x.d && x.d <= Date.now(); }).length;
+    if (!list.length) {
+      box.innerHTML = '<div class="panel empty"><h2 class="jp">空</h2>No saved words yet.<br>Tap any word in an example sentence, a reading passage or a listening script, then press <b>＋ Save to review</b>.<br>' +
+        'Saved words come back in your daily reviews, spaced out like every other card.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="nb-bar">' + (due ? '<a class="btn btn-primary" href="review.html">Review ' + due + ' due</a>' : '') +
+      '<span class="muted">' + list.length + ' saved · they join your daily reviews (復習) — first tomorrow, then after 3, 7, 14 days and longer</span></div>' +
+      '<div class="nb-list">' + list.map(function (x) {
+        return '<div class="panel nb-row"><div><div class="w">' + S.esc(x.w) + '</div>' + (x.r ? '<div class="r">' + S.esc(x.r) + '</div>' : '') + '</div>' +
+          '<div class="m">' + S.esc(x.m) + '<div class="meta">Saved ' + ago(x.t) + ' · ' + until(x.d) + '</div></div>' +
+          S.speakBtn(x.r || x.w, 'Listen to ' + x.w) +
+          '<button class="icon-btn nb-x" type="button" data-unsave="' + S.esc(x.w) + '" title="Remove from saved words" aria-label="Remove">' + X + '</button></div>';
+      }).join('') + '</div>';
+    Array.prototype.forEach.call(box.querySelectorAll('[data-unsave]'), function (b) {
+      b.onclick = function () { S.unsaveWord(b.dataset.unsave); draw(); };
+    });
+  }
+
+  /* ----- mistakes ----- */
+  function mistakes() {
+    var box = document.getElementById('nb'), all = S.mistakes(), tests = S.testMistakes();
+    var words = {}; S.savedWords().forEach(function (x) { words['w:' + x.w] = x; });
+    all = all.filter(function (m) { return /^n\d[gkv]\d+$/.test(m.id) || words[m.id]; });
+    if (!all.length && !tests.length) {
+      box.innerHTML = '<div class="panel empty"><h2 class="jp">無</h2>No mistakes recorded yet.<br>Every card you answer wrong — in quizzes, flashcards, reviews or mock tests — is collected here, so you can practise just those.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="empty">Loading…</div>';
+    // load the data files the missed cards come from
+    var need = {}; all.forEach(function (m) { var r = /^(n\d)([gkv])\d+$/.exec(m.id); if (r) need[r[1] + '_' + BY_LETTER[r[2]]] = [r[1], BY_LETTER[r[2]]]; });
+    var keys = Object.keys(need), left = keys.length, data = {};
+    if (!left) paint();
+    keys.forEach(function (k) {
+      S.load(need[k][0], need[k][1], function (items) { data[k] = {}; (items || []).forEach(function (it) { data[k][it.id] = it; }); if (!--left) paint(); });
+    });
+    function itemOf(id) {
+      if (words[id]) return { deck: 'word', it: words[id] };
+      var r = /^(n\d)([gkv])\d+$/.exec(id), deck = BY_LETTER[r[2]], it = (data[r[1] + '_' + deck] || {})[id];
+      return it ? { deck: deck, level: r[1], it: it } : null;
+    }
+    function front(x) {
+      var it = x.it;
+      if (x.deck === 'vocab') return '<div class="w">' + C.wordHtml(it) + '</div>' + (it.r ? '<div class="r">' + S.esc(it.r) + '</div>' : '');
+      if (x.deck === 'kanji') return '<div class="w">' + S.esc(it.k) + '</div><div class="r">' + S.esc(it.on.concat(it.kun).slice(0, 4).join('・')) + '</div>';
+      if (x.deck === 'grammar') return '<div class="w" style="font-size:1.1rem">' + S.ruby(it.pattern) + '</div>';
+      return '<div class="w">' + S.esc(it.w) + '</div>' + (it.r ? '<div class="r">' + S.esc(it.r) + '</div>' : '');
+    }
+    function row(m) {
+      var x = itemOf(m.id); if (!x) return '';
+      var tag = x.deck === 'word' ? 'Saved word' : x.level.toUpperCase() + ' ' + S.DECKS[x.deck].name;
+      var link = x.deck === 'word' ? '' : setLink(x.level, x.deck, m.id);
+      return '<div class="panel nb-row' + (m.ok ? ' fixed' : '') + '"><div>' + front(x) + '</div>' +
+        '<div class="m">' + S.esc(x.it.m || x.it.meaning) + '<div class="meta"><span class="tag">' + tag + '</span> · missed ' + m.n + '× · ' + (m.ok ? 'right since ' + ago(m.ok) : 'last ' + ago(m.t)) +
+        (link ? ' · <a href="' + link + '">open its set</a>' : '') + '</div></div>' +
+        '<button class="icon-btn nb-x" type="button" data-clear="' + m.id + '" title="Remove from the notebook" aria-label="Remove">' + X + '</button></div>';
+    }
+    function paint() {
+      var open = all.filter(function (m) { return !m.ok && itemOf(m.id); }), fixed = all.filter(function (m) { return m.ok && itemOf(m.id); }).slice(0, 30);
+      var ids = open.slice(0, 30).map(function (m) { return m.id; });
+      box.innerHTML = (open.length || fixed.length ? '<div class="nb-bar">' + (open.length ? '<a class="btn btn-primary" href="review.html?ids=' + ids.join(',') + '">Practise ' + ids.length + (open.length > ids.length ? ' of ' + open.length : '') + '</a>' : '') +
+          '<span class="muted">' + (open.length ? 'Cards you got wrong and haven’t got right since. Answer one right anywhere and it moves to “fixed”.' : 'All your mistakes are fixed — nice.') + '</span></div>' : '') +
+        '<div class="nb-list">' + open.map(row).join('') + '</div>' +
+        (fixed.length ? '<h3 class="nb-h">Fixed <small class="muted" style="font-weight:400">— right after a mistake</small></h3><div class="nb-list">' + fixed.map(row).join('') + '</div>' : '') +
+        (tests.length ? '<h3 class="nb-h">Mock test questions <small class="muted" style="font-weight:400">— the ones you got wrong, newest first</small></h3><div class="nb-list">' + tests.map(function (t) {
+          return '<details class="panel nb-test"><summary>' + S.esc(t.title) + '<small>' + ago(t.t) + '</small></summary>' + t.html +
+            '<div style="padding:0 16px 14px"><button class="btn btn-small" type="button" data-hide="' + t.key + '">Remove</button></div></details>';
+        }).join('') + '</div>' : '');
+      Array.prototype.forEach.call(box.querySelectorAll('[data-clear]'), function (b) { b.onclick = function () { S.clearMistake(b.dataset.clear); draw(); }; });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-hide]'), function (b) { b.onclick = function () { S.hideTestMistake(b.dataset.hide); draw(); }; });
+    }
+  }
+  // the study set a card is in (ids are sequential; a short leftover joins the last set)
+  function setLink(level, deck, id) {
+    var n = +/\d+$/.exec(id)[0], M = SHIORI_MANIFEST, size = M.setSize[deck];
+    return 'study.html?l=' + level + '&d=' + deck + '&s=' + Math.min(Math.ceil(n / size), S.setCount(level, deck)) + '#' + id;
+  }
+  window.nbSetLink = setLink;
+  draw();
+})();
+</script>
+</body>
+</html>

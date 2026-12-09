@@ -221,6 +221,7 @@
 
   // today: goal ring, streak, week, due reviews, level
   function renderToday() {
+    var nb = S.notebookCounts();
     var g = S.game(), pct = Math.min(100, g.today / g.goal * 100), lp = (g.xp - g.levelStart) / (g.levelEnd - g.levelStart) * 100;
     document.getElementById('todayPanel').innerHTML =
       '<div class="today-top"><div class="ring big" style="--p:' + pct + '" data-label=""><span><b>' + g.today + '</b>/ ' + g.goal + '</span></div>' +
@@ -230,6 +231,7 @@
       '<div class="today-row">' + (g.due
         ? '<a class="btn btn-primary" href="review.html">' + S.icon('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>') + 'Review ' + g.due + ' due</a>'
         : '<span class="muted" style="font-size:.88rem">No reviews due — mastered cards come back on a schedule.</span>') +
+      (nb.mistakes ? '<a class="btn" href="notebook.html#mistakes">Redo ' + nb.mistakes + ' mistake' + (nb.mistakes === 1 ? '' : 's') + '</a>' : '') +
       '<label class="goal-pick">Daily goal <select id="goalSel">' + [10, 20, 30, 50, 80].map(function (n) { return '<option' + (n === g.goal ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="lvl-line"><span class="lvl-badge">' + g.level + '</span><div><b>Level ' + g.level + ' · <span class="jp">' + g.rank.jp + '</span></b> <span class="muted">' + g.rank.en + '</span>' +
       '<div class="bar"><i style="width:' + lp + '%"></i></div><small class="muted">' + (g.xp - g.levelStart) + ' / ' + (g.levelEnd - g.levelStart) + ' points to level ' + (g.level + 1) + '</small></div></div>';

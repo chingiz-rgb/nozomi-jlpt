@@ -49,6 +49,9 @@
       pace: union(a.pace, b.pace, function (x, y) { return (y[1] || 0) > (x[1] || 0) ? y : x; }),
       ed: union(a.ed, b.ed, Math.max), ld: union(a.ld, b.ld, Math.max), triple: a.triple || b.triple,
       perfect: Math.max(+a.perfect || 0, +b.perfect || 0),
+      sw: union(a.sw, b.sw, function (x, y) { return (y.t || 0) > (x.t || 0) ? y : x; }),
+      mx: union(a.mx, b.mx, function (x, y) { return (y.t || 0) > (x.t || 0) ? y : x; }),
+      tm: union(a.tm, b.tm, function (x, y) { return (y.t || 0) > (x.t || 0) ? y : x; }),
       u: Math.max(a.u || 0, b.u || 0), resetAt: r || undefined
     };
   }

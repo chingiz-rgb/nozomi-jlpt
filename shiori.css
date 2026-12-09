@@ -549,3 +549,33 @@ span[data-say]:hover { background: var(--s-ai-soft); }
 .lz-opts { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center; }
 .lz-gap { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; }
 .lz-play svg { fill: currentColor; stroke: none; }
+
+/* pitch accent */
+.pitch { display: inline-flex; letter-spacing: 0; }
+.pitch > span { padding: 2px 1px 0; border-top: 2px solid transparent; }
+.pitch > span.h { border-top-color: var(--s-shu); }
+.pitch > span.d { border-right: 2px solid var(--s-shu); }
+.pitch > span.l + span.h { border-left: 2px solid var(--s-shu); }
+.pitch-off .pitch > span { border-color: transparent !important; }
+/* furigana hidden (Settings): hover or tap shows it */
+.furi-hide rt { visibility: hidden; }
+.furi-hide ruby:hover rt { visibility: visible; }
+/* stroke order */
+.so { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.item .so { align-items: flex-start; }
+.so-btn svg { width: 16px; height: 16px; }
+.so-box { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.so-svg { width: 150px; height: 150px; background: var(--s-card2); border-radius: 14px; }
+.so-svg path { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3.2; }
+.so-ghost { stroke: var(--s-line); }
+.so-ink { stroke: var(--s-ink); }
+.so-num { font: 7px var(--s-f-ui); fill: var(--s-shu-text); }
+.so-ctl { display: flex; gap: 10px; align-items: center; font-size: .82rem; }
+@keyframes so-draw { to { stroke-dashoffset: 0; } }
+/* compound shown in its sentence (quiz) */
+.q-ctx { font: 500 1.05rem/2 var(--s-f-display); margin-top: 10px; color: var(--s-ink-soft); letter-spacing: normal; }
+.q-ctx .q-hl { background: var(--s-kin-soft); color: var(--s-ink); padding: 0 3px; border-radius: 5px; }
+/* word popup: save */
+.word-pop .wp-save { justify-self: start; }
+.word-pop .wp-save.on { background: var(--s-matcha-soft); border-color: var(--s-matcha-line); color: var(--s-matcha-text); }
+.item.flash { box-shadow: 0 0 0 3px var(--s-kin); }

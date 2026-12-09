@@ -11,30 +11,40 @@
       front: function (k) { return '<div class="fc-front">' + S.esc(k.k) + '</div>'; },
       back: function (k) {
         return '<div class="fc-back"><div class="small-glyph">' + S.esc(k.k) + '</div>' +
-          '<div class="big-meaning">' + S.esc(k.m) + '</div>' + reads(k) + exWords(k) + '</div>';
+          '<div class="big-meaning">' + S.esc(k.m) + '</div>' + reads(k) + strokeBtn(k) + exWords(k) + '</div>';
       },
       list: function (k, mastered) {
         return '<div class="panel item' + (mastered ? ' mastered' : '') + '"><div class="glyph">' + S.esc(k.k) + '</div><div>' +
           '<div class="meaning" style="color:var(--s-ink);font-weight:700;font-size:1.05rem">' + S.esc(k.m) + '</div>' +
           '<div class="read-row">' + (k.on.length ? '<span><b>ON</b>' + S.esc(k.on.join('・')) + '</span>' : '') +
-          (k.kun.length ? '<span><b>KUN</b>' + S.esc(k.kun.join('・')) + '</span>' : '') + '</div>' + exWords(k) + '</div>' +
+          (k.kun.length ? '<span><b>KUN</b>' + S.esc(k.kun.join('・')) + '</span>' : '') + '</div>' + strokeBtn(k) + exWords(k) + '</div>' +
           '<div class="side">' + markBtn(k.id, mastered) + S.speakBtn(H.kanji.say(k), 'Listen to ' + k.k) + '</div></div>';
       }
     },
     vocab: {
       noun: 'words',
-      say: function (v) { return [v.r || v.w].concat(v.ex ? [S.plain(v.ex.ja)] : []); },
+      say: function (v) { return [v.r || v.w].concat(v.ex ? [S.plain(v.ex.ja)] : []).concat(v.ex2 ? [S.plain(v.ex2.ja)] : []); },
       front: function (v) { return '<div class="fc-front word">' + wordHtml(v) + '</div>'; },
       back: function (v) {
         return '<div class="fc-back"><div class="small-glyph">' + wordHtml(v) + '</div>' +
-          (v.r ? '<div class="big-reading">' + S.esc(v.r) + '</div>' : '') +
-          '<div class="big-meaning">' + S.esc(v.m) + '</div>' + (v.ex ? exRow(v.ex) : '') + '</div>';
+          (v.r || v.pa != null ? '<div class="big-reading">' + readingHtml(v) + '</div>' : '') +
+          '<div class="big-meaning">' + S.esc(v.m) + '</div>' + (v.ex ? exRow(v.ex) : '') + (v.ex2 ? exRow(v.ex2) : '') + '</div>';
       },
       list: function (v, mastered) {
         return '<div class="panel item' + (mastered ? ' mastered' : '') + '"><div style="min-width:140px">' +
-          '<div class="word">' + wordHtml(v) + '</div>' + (v.r ? '<div class="reading furi-line">' + S.esc(v.r) + '</div>' : '') + '</div>' +
-          '<div style="flex:1;min-width:0"><div class="meaning" style="font-size:1.05rem">' + S.esc(v.m) + '</div>' + (v.ex ? '<div class="v-ex">' + exRow(v.ex) + '</div>' : '') + '</div>' +
+          '<div class="word">' + wordHtml(v) + '</div>' + (v.r || v.pa != null ? '<div class="reading furi-line">' + readingHtml(v) + '</div>' : '') + '</div>' +
+          '<div style="flex:1;min-width:0"><div class="meaning" style="font-size:1.05rem">' + S.esc(v.m) + '</div>' + (v.ex ? '<div class="v-ex">' + exRow(v.ex) + (v.ex2 ? exRow(v.ex2) : '') + '</div>' : '') + '</div>' +
           '<div class="side">' + alsoTag(v.id) + markBtn(v.id, mastered) + S.speakBtn(H.vocab.say(v), 'Listen to ' + v.w) + '</div></div>';
+      }
+    },
+    // a word saved from a sentence (notebook): id w:<word>
+    word: {
+      noun: 'words',
+      say: function (x) { return [x.r || x.w]; },
+      front: function (x) { return '<div class="fc-front word">' + S.esc(x.w) + '</div>'; },
+      back: function (x) {
+        return '<div class="fc-back"><div class="small-glyph">' + S.esc(x.w) + '</div>' + (x.r ? '<div class="big-reading">' + S.esc(x.r) + '</div>' : '') +
+          '<div class="big-meaning">' + S.esc(x.m) + '</div><div class="muted" style="font-size:.85rem">Saved word</div></div>';
       }
     },
     grammar: {
@@ -70,6 +80,82 @@
           S.speakBtn(S.plain(e.s.ja), 'Listen to the example') + '</div>' : '') + '</div>';
     }).join('') + '</div>';
   }
+  /* ---------- pitch accent: a line over the high syllables, a step down where the pitch drops ---------- */
+  function morae(r) { return r.match(/[^ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ][ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ]?/g) || []; }
+  function pitchHtml(r, pa) {
+    if (pa == null || !/^[ぁ-ゟァ-ヿー]+$/.test(r)) return S.esc(r);
+    var m = morae(r), name = pa === 0 ? 'flat (heiban)' : pa === 1 ? 'high first, then low (atamadaka)' : pa >= m.length ? 'drops after the word (odaka)' : 'drops after syllable ' + pa + ' (nakadaka)';
+    return '<span class="pitch" title="Pitch accent ' + pa + ': ' + name + '">' + m.map(function (x, i) {
+      var hi = pa === 0 ? i > 0 || m.length === 1 : pa === 1 ? i === 0 : i > 0 && i < pa;
+      return '<span class="' + (hi ? 'h' : 'l') + (pa > 0 && i === pa - 1 ? ' d' : '') + '">' + S.esc(x) + '</span>';
+    }).join('') + '</span>';
+  }
+  function readingHtml(v) {
+    var r = String(v.r || '');
+    if (!r && /^[ぁ-ゟァ-ヿー]+$/.test(v.w)) r = v.w;
+    return /[;；,、\/ ]/.test(r) ? S.esc(r) : pitchHtml(r, v.pa);
+  }
+
+  /* ---------- stroke order (KanjiVG), drawn stroke by stroke ---------- */
+  var KVG = 'https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@r20260714/kanji/', kvgCache = {};
+  function strokeBtn(k) {
+    return '<div class="so"><button class="btn btn-small so-btn" type="button" data-so="' + S.esc(k.k) + '">' +
+      S.icon('<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>') + 'Stroke order</button><div class="so-box" hidden></div></div>';
+  }
+  function kvgSvg(ch, cb) {
+    if (kvgCache[ch]) return cb(kvgCache[ch]);
+    var hex = ch.codePointAt(0).toString(16); while (hex.length < 5) hex = '0' + hex;
+    fetch(KVG + hex + '.svg').then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+      var doc = new DOMParser().parseFromString(t, 'image/svg+xml');
+      var paths = Array.prototype.map.call(doc.querySelectorAll('path'), function (p) { return p.getAttribute('d'); });
+      var nums = Array.prototype.map.call(doc.querySelectorAll('text'), function (x) { return [x.getAttribute('transform'), x.textContent]; });
+      kvgCache[ch] = { paths: paths, nums: nums }; cb(kvgCache[ch]);
+    }).catch(function () { cb(null); });
+  }
+  function drawStrokes(box, data) {
+    if (!data) { box.innerHTML = '<span class="muted" style="font-size:.85rem">Stroke order couldn’t load — check your connection.</span>'; return; }
+    box.innerHTML = '<svg viewBox="0 0 109 109" class="so-svg" aria-label="Stroke order, ' + data.paths.length + ' strokes">' +
+      data.paths.map(function (d) { return '<path class="so-ghost" d="' + d + '"/>'; }).join('') +
+      data.paths.map(function (d, i) { return '<path class="so-ink" d="' + d + '" data-i="' + i + '"/>'; }).join('') +
+      data.nums.map(function (n) { return '<text class="so-num" transform="' + S.esc(n[0] || '') + '">' + S.esc(n[1]) + '</text>'; }).join('') +
+      '</svg><div class="so-ctl"><span class="muted">' + data.paths.length + ' strokes</span><button class="btn btn-small so-again" type="button">Replay</button></div>';
+    var ink = box.querySelectorAll('.so-ink'), t = 0;
+    Array.prototype.forEach.call(ink, function (p) {
+      var len = p.getTotalLength ? p.getTotalLength() : 100, dur = Math.max(0.35, len / 110);
+      p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+      p.style.animation = 'so-draw ' + dur + 's ease ' + t + 's forwards';
+      t += dur + 0.12;
+    });
+  }
+  // capture phase, like the speak buttons: a tap here never flips the flashcard underneath
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.so-btn, .so-again');
+    if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    var box = b.closest('.so').querySelector('.so-box'), ch = b.closest('.so').querySelector('.so-btn').dataset.so;
+    if (b.classList.contains('so-btn') && !box.hidden) { box.hidden = true; return; }
+    box.hidden = false; box.innerHTML = '<span class="muted" style="font-size:.85rem">Loading…</span>';
+    kvgSvg(ch, function (d) { drawStrokes(box, d); });
+  }, true);
+
+  // the sentence with one word highlighted and its furigana left off (so a reading question doesn't show the answer)
+  function hlRuby(ja, w) {
+    var toks = [], re = /\{([^|{}]+)\|([^{}]+)\}/g, last = 0, m;
+    function txt(x) { x.split('').forEach(function (c) { toks.push([c]); }); }
+    while ((m = re.exec(ja))) { txt(ja.slice(last, m.index)); toks.push([m[1], m[2]]); last = re.lastIndex; }
+    txt(ja.slice(last));
+    var at = toks.map(function (t) { return t[0]; }).join('').indexOf(w);
+    if (at < 0) return '';
+    var pos = 0, out = '', open = false;
+    toks.forEach(function (t) {
+      var a = pos, b = pos + t[0].length, inW = b > at && a < at + w.length; pos = b;
+      if (inW && !open) { out += '<mark class="q-hl">'; open = true; }
+      if (!inW && open) { out += '</mark>'; open = false; }
+      out += inW || !t[1] ? S.esc(t[0]) : '<ruby>' + S.esc(t[0]) + '<rt>' + S.esc(t[1]) + '</rt></ruby>';
+    });
+    return out + (open ? '</mark>' : '');
+  }
+
   function exRow(e) {
     return '<div class="ex"><div><div class="ja tap">' + S.ruby(e.ja) + '</div><div class="en">' + S.esc(e.en) + '</div></div>' +
       S.speakBtn(S.plain(e.ja), 'Listen to the example') + '</div>';
@@ -147,9 +233,11 @@
     compound: function (k, items, e) {
       var r = firstReading(e.r), others = [];
       items.forEach(function (x) { (x.ex || []).forEach(function (y) { if (y.w !== e.w) others.push(firstReading(y.r)); }); });
-      return { ask: 'How do you read this compound?', prompt: S.esc(e.w), cls: '', say: r,
+      var ctx = e.s ? hlRuby(e.s.ja, e.w) : '';
+      return { ask: 'How do you read this compound?', prompt: S.esc(e.w) + (ctx ? '<div class="q-ctx">' + ctx + '</div>' : ''), cls: '', say: r,
         opts: mcq(r, readingOpts(r, allReadings(e.r), others), true),
         reveal: '<div class="q-reveal"><div class="big-reading">' + S.esc(e.w) + ' · ' + S.esc(e.r) + '</div><div class="muted">' + S.esc(e.m) + '</div>' +
+          (e.s ? '<div class="v-ex">' + exRow(e.s) + '</div>' : '') +
           '<div class="big-meaning" style="margin-top:10px">' + S.esc(k.k) + ' — ' + S.esc(k.m) + '</div>' + reads(k) + '</div>' };
     },
     // the main kanji quiz: which readings belong to this kanji (this is what masters it)
@@ -164,7 +252,7 @@
     },
     vocab: function (v, items) {
       var w = vocabWord(v), r = firstReading(v.r);
-      var reveal = '<div class="q-reveal"><div class="big-reading">' + S.esc(v.w) + (v.r ? ' · ' + S.esc(v.r) : '') + '</div><div class="big-meaning">' + S.esc(v.m) + '</div>' + (v.ex ? '<div class="v-ex">' + exRow(v.ex) + '</div>' : '') + '</div>';
+      var reveal = '<div class="q-reveal"><div class="big-reading">' + S.esc(v.w) + (v.r ? ' · ' + S.esc(v.r) : '') + '</div><div class="big-meaning">' + S.esc(v.m) + '</div>' + (v.ex ? '<div class="v-ex">' + exRow(v.ex) + (v.ex2 ? exRow(v.ex2) : '') + '</div>' : '') + '</div>';
       // reading questions only for words within the level: harder words already show their furigana
       if (KANJI_ONLY.test(w) && r && !v.f) {                                 // pure kanji compound: test the reading
         var others = items.filter(function (x) { return x.id !== v.id && KANJI_ONLY.test(vocabWord(x)); }).map(function (x) { return firstReading(x.r); });
@@ -196,5 +284,5 @@
 
   function compounds(k) { return (k.ex || []).filter(function (e) { return KANJI_ONLY.test(e.w) && e.w.length > 1; }); }
 
-  window.ShioriCards = { H: H, Q: Q, wordHtml: wordHtml, compounds: compounds, exRow: exRow, shuffle: shuffle, sealFor: sealFor, markBtn: markBtn };
+  window.ShioriCards = { H: H, Q: Q, wordHtml: wordHtml, readingHtml: readingHtml, pitchHtml: pitchHtml, compounds: compounds, exRow: exRow, shuffle: shuffle, sealFor: sealFor, markBtn: markBtn };
 })();

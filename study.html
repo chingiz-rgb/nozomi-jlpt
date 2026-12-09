@@ -140,6 +140,9 @@
         mb.title = allM ? 'Take back every mastered mark in this set' : 'Mark every item in this set as mastered';
       }
       paint();
+      // study.html?…#n5v12 (from search): bring that card into view
+      var hashT = location.hash && document.querySelector('[data-mark="' + location.hash.slice(1).replace(/[^\w:]/g, '') + '"]');
+      if (hashT) { var row = hashT.closest('.item'); row.classList.add('flash'); setTimeout(function () { row.scrollIntoView({ block: 'center' }); }, 50); }
       document.getElementById('furiT').addEventListener('click', function () {
         var on = this.getAttribute('aria-pressed') !== 'true';
         this.setAttribute('aria-pressed', on); S.setting('furigana', on); document.body.classList.toggle('no-furi', !on);
@@ -242,6 +245,7 @@
           out.push({ t: it.r || it.w, seg: 'w' });
           if (en) out.push({ t: it.m, en: true, seg: 'm' });
           if (ex && it.ex) { out.push({ t: S.plain(it.ex.ja), seg: 'x0' }); if (en) out.push({ t: it.ex.en, en: true, seg: 'e0' }); }
+          if (ex && it.ex2) { out.push({ t: S.plain(it.ex2.ja), seg: 'x1' }); if (en) out.push({ t: it.ex2.en, en: true, seg: 'e1' }); }
         } else {
           out.push({ t: it.say || S.kana(it.pattern), seg: 'w' });
           if (en) out.push({ t: it.meaning, en: true, seg: 'm' });
@@ -252,7 +256,7 @@
         return out;
       }
       function card(it) {
-        var exs = D === 'vocab' ? (it.ex ? [it.ex] : []) : (it.examples || []).slice(0, 2);
+        var exs = D === 'vocab' ? [it.ex, it.ex2].filter(Boolean) : (it.examples || []).slice(0, 2);
         return '<div class="fc skim-card lz-card"><span class="fc-tag">' + (S.itemState(it.id).m ? 'Mastered' : DK.name) + '</span><div class="fc-back">' +
           '<div class="lz-line" data-seg="w">' + (D === 'vocab' ? '<div class="small-glyph">' + C.wordHtml(it) + '</div>' + (it.r ? '<div class="big-reading">' + S.esc(it.r) + '</div>' : '')
                                                        : '<div class="g-pattern">' + S.ruby(it.pattern) + '</div>') + '</div>' +

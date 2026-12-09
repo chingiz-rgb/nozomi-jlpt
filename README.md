@@ -15,6 +15,11 @@ Built by two students of the same department at Kyoto University of Advanced Sci
 - **Reading and listening practice** with original passages and dialogues, read aloud by one Japanese voice (the device's speech synthesis) used everywhere on the site
 - **Mock tests** for each level in the JLPT question format, plus checking answers for the official JLPT practice workbooks
 - **Exam plan:** set your exam date and get a daily target countdown
+- **Tap any word** in a Japanese sentence for its meaning and reading (site lists + JMdict), and save it to your reviews
+- **Notebook:** saved words and every mistake (cards and mock-test questions), with one-tap practice of just those
+- **Search** across every word, kanji and grammar point, in Japanese, romaji or English
+- **Kanji stroke order** animations (KanjiVG), example sentences for every kanji compound, two example sentences per N5–N3 word, and **pitch accent** marks on readings
+- **Settings:** hide furigana (hover or tap to reveal), daily goal, voice, speed and review limits
 - **Accounts and sync:** sign in to keep progress across devices. Without an account, everything works offline in the browser.
 
 ## Tech
@@ -51,6 +56,9 @@ To use your own Supabase project, run `supabase/schema.sql` in it and put the pr
 - Kanji: [KANJIDIC](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) (EDRDG, CC BY-SA 4.0), levelled by the official pre-2010 JLPT kanji lists
 - Vocabulary lists: Jonathan Waller, [tanos.co.uk](http://www.tanos.co.uk/jlpt/) (CC BY)
 - Vocabulary and grammar levels: [JLPT Sensei](https://jlptsensei.com) lists
+- Tap dictionary and search: [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (EDRDG, CC BY-SA 4.0), via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified)
+- Stroke order: [KanjiVG](https://kanjivg.tagaini.net) (Ulrich Apel, CC BY-SA 3.0), loaded from jsDelivr
+- Pitch accent: [Kanjium](https://github.com/mifunetoshiro/kanjium) (CC BY-SA 4.0)
 - Listening, reading and mock tests are original practice material
 - For the official JLPT workbooks only the answer keys are stored; the papers themselves load from [jlpt.jp](https://www.jlpt.jp)
 

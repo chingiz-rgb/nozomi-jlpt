@@ -183,7 +183,12 @@
     } else {
       xp = XP.wrong; r.lost = wasM;
       it.s = 0; delete it.m; delete it.mt; delete it.d; delete it.iv; delete it.k;
+      if (/^w:/.test(id)) { it.m = 1; schedule(it, now, 0); }   // a saved word you forgot comes back tomorrow
     }
+    // mistakes notebook: every miss is noted; a later right answer marks it fixed
+    s.mx = s.mx || {};
+    if (!correct) s.mx[id] = { t: now, n: ((s.mx[id] || {}).n || 0) + 1 };
+    else if (s.mx[id] && !s.mx[id].ok) { s.mx[id].ok = now; s.mx[id].t = now; }
     if (due) { s.reviews = (s.reviews || 0) + 1; s.rd = s.rd || {}; s.rd[today()] = revDone(s) + 1; }
     var dk = /^n\d([gkv])/.exec(id);
     trackPace(s, due ? 'r' : dk && dk[1], due || r.newlyMastered, now);
@@ -303,7 +308,7 @@
     for (var id in s.items) if (s.items[id].m && !s.items[id].k) {
       var m = /^(n\d)([gkv])\d+$/.exec(id);
       if (m) c.decks[m[1] + m[2]] = (c.decks[m[1] + m[2]] || 0) + 1;   // per deck both copies count (level clear)
-      if (isCopy(id, s.items)) continue;                                // totals: a linked word counts once
+      if (!m || isCopy(id, s.items)) continue;                          // totals: a linked word counts once; saved words don't count
       c.all++; if (m) c[m[2]]++;
       if ((s.items[id].iv || 0) >= 4) c.kept++;               // INTERVALS[4] = the 30-day review
     }
@@ -390,7 +395,7 @@
     for (var k = 1; k <= n; k++) { var p = setProgress(level, deck, k); if (p.mastered < p.total) return k; }
     return 1;
   }
-  function totalMastered() { var items = readStore().items, n = 0; for (var k in items) if (items[k].m && !isCopy(k, items)) n++; return n; }
+  function totalMastered() { var items = readStore().items, n = 0; for (var k in items) if (items[k].m && /^n\d/.test(k) && !isCopy(k, items)) n++; return n; }
   function reviewedToday() { return readStore().days[today()] || 0; }
   function setLast(info) { var s = readStore(); s.last = info; writeStore(s); }
   function getLast() { return readStore().last || null; }
@@ -611,6 +616,63 @@
     if (b) { e.stopPropagation(); speak(b.getAttribute('data-say'), b); }
   }, true);
 
+  /* ---------- notebook: saved words and mistakes ---------- */
+  // a word saved from a sentence joins the spaced reviews as its own card (id w:<word>)
+  function saveWord(e) {
+    var s = readStore(), now = Date.now(), w = String(e.w || '').trim();
+    if (!w) return false;
+    s.sw = s.sw || {};
+    s.sw[w] = { w: w, r: e.r || '', m: e.m || '', t: now };
+    var id = 'w:' + w, it = s.items[id] || { s: 0 };
+    it.m = 1; it.t = now; schedule(it, now, 0); s.items[id] = it;
+    writeStore(s); refreshStats(); return true;
+  }
+  function unsaveWord(w) {
+    var s = readStore(), now = Date.now(); s.sw = s.sw || {};
+    s.sw[w] = { w: w, del: 1, t: now };
+    s.items['w:' + w] = { s: 0, t: now };
+    writeStore(s); refreshStats();
+  }
+  function isSaved(w) { var x = (readStore().sw || {})[w]; return !!(x && !x.del); }
+  function savedWords() {
+    var s = readStore(), out = [];
+    for (var w in s.sw || {}) if (!s.sw[w].del) { var x = s.sw[w], it = s.items['w:' + w] || {}; out.push({ w: x.w, r: x.r, m: x.m, t: x.t, d: it.d, iv: it.iv || 0 }); }
+    return out.sort(function (a, b) { return b.t - a.t; });
+  }
+  function mistakes() {
+    var mx = readStore().mx || {}, out = [];
+    for (var id in mx) if (!mx[id].hide) out.push({ id: id, t: mx[id].t, n: mx[id].n || 1, ok: mx[id].ok || 0 });
+    return out.sort(function (a, b) { return (!!a.ok - !!b.ok) || b.t - a.t; });
+  }
+  function clearMistake(id) {
+    var s = readStore(); s.mx = s.mx || {};
+    s.mx[id] = { t: Date.now(), n: (s.mx[id] || {}).n || 1, hide: 1 }; writeStore(s);
+  }
+  // mock-test questions you got wrong, kept as they were shown in the answer review (newest 80)
+  function saveTestMistakes(list) {
+    if (!list.length) return;
+    var s = readStore(), now = Date.now(); s.tm = s.tm || {};
+    list.forEach(function (x, i) { s.tm[now + '_' + i] = { t: now, l: x.l, title: x.title, html: x.html }; });
+    var keys = Object.keys(s.tm).filter(function (k) { return !s.tm[k].del; }).sort(function (a, b) { return s.tm[b].t - s.tm[a].t; });
+    keys.slice(80).forEach(function (k) { delete s.tm[k]; });
+    writeStore(s);
+  }
+  function testMistakes() {
+    var tm = readStore().tm || {};
+    return Object.keys(tm).filter(function (k) { return !tm[k].del; }).map(function (k) { var x = tm[k]; return { key: k, t: x.t, l: x.l, title: x.title, html: x.html }; })
+      .sort(function (a, b) { return b.t - a.t || (a.key < b.key ? -1 : 1); });
+  }
+  function hideTestMistake(key) { var s = readStore(); s.tm = s.tm || {}; s.tm[key] = { t: Date.now(), del: 1 }; writeStore(s); }
+  function notebookCounts() {
+    var s = readStore(), now = Date.now(), c = { saved: 0, due: 0, mistakes: 0 };
+    for (var w in s.sw || {}) if (!s.sw[w].del) { c.saved++; if (isDue(s.items['w:' + w], now)) c.due++; }
+    for (var id in s.mx || {}) if (!s.mx[id].ok && !s.mx[id].hide) c.mistakes++;
+    for (var k in s.tm || {}) if (!s.tm[k].del) c.mistakes++;
+    return c;
+  }
+  // furigana: shown (above your level) or hidden until you hover / tap
+  function applyFuri() { document.documentElement.classList.toggle('furi-hide', setting('furi') === 'hide'); }
+
   /* ---------- settings: theme (light by default), sound ---------- */
   function setTheme(t) {
     document.documentElement.dataset.theme = t;
@@ -639,6 +701,9 @@
     el.className = 'panel settings-pop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Settings');
     el.innerHTML = '<div class="sp-head"><b>設定 · Settings</b><button class="icon-btn sp-close" type="button" aria-label="Close settings">' + icon('<path d="M6 6l12 12M18 6L6 18"/>') + '</button></div>' +
       '<div class="sp-row"><span>Theme</span>' + seg('theme', [['light', 'Light'], ['dark', 'Dark']], theme) + '</div>' +
+      '<div class="sp-row"><span>Furigana<small>Readings over kanji above your level. Hidden: hover or tap a word to see it</small></span>' + seg('furi', [['show', 'Show'], ['hide', 'Hide']], setting('furi') === 'hide' ? 'hide' : 'show') + '</div>' +
+      '<div class="sp-row"><span>Pitch accent<small>Marks on word readings: a line over high syllables, a step where the pitch drops</small></span>' + seg('pitch', [['on', 'Show'], ['off', 'Hide']], setting('pitch') === false ? 'off' : 'on') + '</div>' +
+      '<div class="sp-row"><span>Daily goal<small>Cards a day for your streak</small></span>' + seg('goal', [[10, '10'], [20, '20'], [30, '30'], [50, '50'], [80, '80']], goal()) + '</div>' +
       '<div class="sp-row"><span>Play sound automatically<small>Reads the card aloud when you flip a flashcard or go to the next Browse card. Quizzes stay silent so they don’t give the answer away</small></span>' +
         '<button class="toggle" type="button" id="spAuto" aria-label="Play sound automatically" aria-pressed="' + (setting('autoplay') !== false) + '"><span class="sw"></span></button></div>' +
       '<div class="sp-row"><span>Voice<small>One voice reads all Japanese on the site</small></span>' + voiceSelect() + '</div>' +
@@ -664,6 +729,9 @@
       b.onclick = function () {
         Array.prototype.forEach.call(b.parentNode.children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
         if (b.dataset.theme) setTheme(b.dataset.theme);
+        else if (b.dataset.furi) { setting('furi', b.dataset.furi); applyFuri(); }
+        else if (b.dataset.pitch) { setting('pitch', b.dataset.pitch === 'on'); document.documentElement.classList.toggle('pitch-off', b.dataset.pitch !== 'on'); }
+        else if (b.dataset.goal) { setting('goal', +b.dataset.goal); refreshStats(); }
         else if (b.dataset.cap) { setting('revCap', +b.dataset.cap); refreshStats(); }
         else { setting('rate', +b.dataset.rate); speak('この速さで読みます。'); }
       };
@@ -711,6 +779,8 @@
       '<a href="index.html" class="sh-logo"><span class="sh-seal">望</span><span class="sh-word">Nozomi<small>JLPT 学習帳</small></span></a>' +
       '<nav class="sh-nav" aria-label="Levels">' + nav + '</nav>' +
       '<div class="sh-stats"><span class="sh-game">' + statsHtml() + '</span>' +
+        '<a class="icon-btn" href="search.html" title="Search words, kanji and grammar" aria-label="Search">' + icon('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>') + '</a>' +
+        '<a class="icon-btn" href="notebook.html" title="Notebook — saved words and mistakes" aria-label="Notebook">' + icon('<path d="M6 3h11a1 1 0 0 1 1 1v17l-6.5-4L5 21V4a1 1 0 0 1 1-1z"/>') + '</a>' +
         '<a class="icon-btn acct-btn" href="account.html" title="Account &amp; sync" aria-label="Account">' + icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>') + '</a>' +
         '<button class="icon-btn set-btn" type="button" title="Settings — theme and sound" aria-label="Settings">' +
           icon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>') +
@@ -739,6 +809,7 @@
     return '<footer class="site-footer">Nozomi · JLPT 学習帳 · 一日一歩<br>' +
       'Kanji: KANJIDIC (EDRDG, CC BY-SA 4.0), levelled by the official pre-2010 JLPT kanji lists. Vocabulary lists: Jonathan Waller, tanos.co.uk (CC BY). ' +
       'Vocabulary and grammar levels follow JLPT Sensei (jlptsensei.com). Listening, reading and mock tests are original practice material. ' +
+      'Tap dictionary and search: JMdict (EDRDG, CC BY-SA 4.0). Stroke order: KanjiVG (Ulrich Apel, CC BY-SA 3.0). Pitch accent: Kanjium (CC BY-SA 4.0). ' +
       'Unofficial — the JLPT does not publish official lists.</footer>';
   }
   function mount(active, level, deck) {
@@ -749,6 +820,8 @@
     if (window.ShioriSync && ShioriSync.paint) ShioriSync.paint();
     var sb = document.querySelector('.set-btn');
     if (sb) sb.addEventListener('click', openSettings);
+    applyFuri();
+    document.documentElement.classList.toggle('pitch-off', setting('pitch') === false);
   }
 
   window.Shiori = {
@@ -761,6 +834,8 @@
     setLast: setLast, getLast: getLast, setting: setting, examPlan: examPlan, nextExam: nextExam, isoDate: isoDate, DAY: DAY,
     esc: esc, ruby: ruby, plain: plain, kana: kana, icon: icon, speak: speak, stopSpeaking: stopSpeaking, autoSpeak: autoSpeak, speakBtn: speakBtn, canSpeak: canSpeak,
     mount: mount, header: header, refreshStats: refreshStats,
+    saveWord: saveWord, unsaveWord: unsaveWord, isSaved: isSaved, savedWords: savedWords, mistakes: mistakes, clearMistake: clearMistake,
+    saveTestMistakes: saveTestMistakes, testMistakes: testMistakes, hideTestMistake: hideTestMistake, notebookCounts: notebookCounts,
     _read: readStore, _write: writeStore, _key: KEY
   };
 })();

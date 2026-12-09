@@ -22,16 +22,19 @@
     ['本当に', 'really, truly'], ['韓国', 'South Korea'], ['韓国語', 'Korean (language)'], ['中国語', 'Chinese (language)'], ['英語', 'English (language)'], ['みかん', 'mandarin orange'], ['それ', 'that'], ['これ', 'this'], ['あれ', 'that (over there)'], ['どれ', 'which']];
 
   /* ---------- dictionary ---------- */
+  // site dictionary first, then the general one (JMdict words that aren't in the JLPT lists)
   function load(cb) {
     if (INDEX) return cb();
     if (loading) return loading.push(cb);
     loading = [cb];
-    function done() { var q = loading; loading = null; q.forEach(function (f) { f(); }); }
-    var el = document.createElement('script');
-    el.src = 'data/dict.js';
-    el.onload = function () { build(); done(); };
-    el.onerror = function () { INDEX = {}; done(); };
-    document.head.appendChild(el);
+    var left = 2;
+    function done() { if (--left) return; build(); var q = loading; loading = null; q.forEach(function (f) { f(); }); }
+    ['data/dict.js', 'data/jdict.js'].forEach(function (src) {
+      if (src === 'data/dict.js' ? window.SHIORI_DICT : window.SHIORI_JDICT) return done();
+      var el = document.createElement('script');
+      el.src = src; el.onload = done; el.onerror = done;
+      document.head.appendChild(el);
+    });
   }
   function build() {
     INDEX = {};
@@ -42,7 +45,12 @@
       // kana readings are keys too (so わたし finds 私) — but not kanji on/kun lists
       if (e[3][0] !== 'k') e[1].split(/[;；\/／、]/).forEach(function (r) { put(r.replace(/[〜～]|\s*\(.*\)/g, ''), e); });
     });
+    (window.SHIORI_JDICT || []).forEach(function (e) {
+      e[0].split(';').forEach(function (w) { put(w, e); });
+      if (/^ju/.test(e[3])) e[1].split(';').forEach(function (r) { put(r, e); });   // usually written in kana
+    });
   }
+  function isJ(e) { return e[3][0] === 'j'; }
 
   /* ---------- conjugation → dictionary form ---------- */
   var U = 'うくぐすつぬぶむる', A = 'わかがさたなばまら', I = 'いきぎしちにびみり', E = 'えけげせてねべめれ', O = 'おこごそとのぼもろ';
@@ -102,6 +110,8 @@
       // Kana text may also match a reading (きのう → 昨日), but only as written: a conjugated kana stretch that
       // only matches someone else's reading (しています → 知る) is never used
       var kana = KANA_ONLY.test(s), fs = forms(s, kana), best = null;
+      // honorific お／ご + word (お寺, ご飯の…): the word itself, when the whole doesn't exist
+      if (n > 1 && /^[おご]/.test(s)) forms(s.slice(1), KANA_ONLY.test(s.slice(1))).forEach(function (f) { if (fs.indexOf(f) < 0) fs.push(f); });
       for (var i = 0; i < fs.length; i++) {
         var h = INDEX[fs[i]];
         if (!h) continue;
@@ -188,7 +198,7 @@
   }
 
   /* ---------- popup ---------- */
-  var TAG = { p: 'particle', c: 'basic word', g5: 'N5 grammar', g4: 'N4 grammar', g3: 'N3 grammar', g2: 'N2 grammar', g1: 'N1 grammar', k5: 'N5 kanji', k4: 'N4 kanji', k3: 'N3 kanji', k2: 'N2 kanji', k1: 'N1 kanji' };
+  var TAG = { p: 'particle', c: 'basic word', g5: 'N5 grammar', g4: 'N4 grammar', g3: 'N3 grammar', g2: 'N2 grammar', g1: 'N1 grammar', k5: 'N5 kanji', k4: 'N4 kanji', k3: 'N3 kanji', k2: 'N2 kanji', k1: 'N1 kanji', j: 'dictionary', jc: 'dictionary · common', ju: 'dictionary', juc: 'dictionary · common' };
   function show(x, y, m, surface) {
     close(true);
     pop = document.createElement('div');
@@ -196,7 +206,8 @@
     if (!m) pop.innerHTML = '<div class="wp-word">' + S.esc(surface) + '</div><div class="muted">Not in the dictionary — it may be part of a longer word or a name.</div>';
     else {
       // words before kanji; at most 3 meanings so the popup stays small
-      var hits = m.hits.slice().sort(function (a, b) { return (a[3][0] === 'k') - (b[3][0] === 'k'); }).slice(0, 3);
+      var site = m.hits.filter(function (h) { return !isJ(h); });
+      var hits = (site.length ? site : m.hits).slice().sort(function (a, b) { return (a[3][0] === 'k') - (b[3][0] === 'k'); }).slice(0, 3);
       var say = hits[0][1] && hits[0][3][0] !== 'k' ? hits[0][1].split(/[;；]/)[0] : m.word;
       pop.innerHTML = '<div class="wp-top"><div><div class="wp-word">' + S.esc(m.word) + '</div>' +
         (surface !== m.word ? '<div class="wp-form">from ' + S.esc(surface) + '</div>' : '') + '</div>' + S.speakBtn(say, 'Listen to ' + m.word) + '</div>' +
@@ -204,13 +215,27 @@
           return '<div class="wp-entry">' + (h[1] ? '<div class="wp-read">' + S.esc(h[1]) + '</div>' : '') +
             '<div class="wp-mean">' + S.esc(h[2]) + '</div><span class="wp-tag">' + S.esc(TAG[h[3]] || h[3].toUpperCase()) + '</span></div>';
         }).join('') +
+        saveHtml(hits[0]) +
         (m.also ? '<div class="wp-entry"><div class="wp-read">part of ' + S.esc(m.also.word) + '</div><div class="wp-mean">' + S.esc(m.also.hits[0][2]) + '</div><span class="wp-tag">' + S.esc(TAG[m.also.hits[0][3]] || '') + '</span></div>' : '');
     }
     document.body.appendChild(pop);
+    var sv = pop.querySelector('.wp-save');
+    if (sv) sv.onclick = function () {
+      var x = { w: sv.dataset.w, r: sv.dataset.r, m: sv.dataset.m };
+      if (S.isSaved(x.w)) { S.unsaveWord(x.w); sv.classList.remove('on'); sv.textContent = '＋ Save to review'; }
+      else { S.saveWord(x); sv.classList.add('on'); sv.textContent = '✓ Saved — in your reviews'; }
+    };
     var w = pop.offsetWidth, h = pop.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
     var left = Math.min(Math.max(10, x - w / 2), vw - w - 10), top = y + 18;
     if (top + h > vh - 10) top = Math.max(10, y - h - 14);
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  }
+  // words (not particles, grammar or single kanji) can be saved: they come back in the spaced reviews
+  function saveHtml(h) {
+    if (!S.saveWord || /^[pgk]/.test(h[3])) return '';
+    var w = h[0].split(/[;；\/／]/)[0].trim(), r = (h[1] || '').split(/[;；\/／、]/)[0].trim(), on = S.isSaved(w);
+    return '<button class="btn btn-small wp-save' + (on ? ' on' : '') + '" type="button" data-w="' + S.esc(w) + '" data-r="' + S.esc(r) + '" data-m="' + S.esc(h[2]) + '">' +
+      (on ? '✓ Saved — in your reviews' : '＋ Save to review') + '</button>';
   }
   function highlight(nodes, starts, p, n) {
     if (!window.CSS || !CSS.highlights || !window.Highlight) return;
@@ -230,5 +255,5 @@
   window.addEventListener('scroll', function () { close(); }, { passive: true });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
-  window.ShioriTap = { lookup: function (text, at, cb) { load(function () { cb(lookup(text, at)); }); }, forms: forms };
+  window.ShioriTap = { lookup: function (text, at, cb) { load(function () { cb(lookup(text, at)); }); }, forms: forms, load: load, index: function () { return INDEX; } };
 })();
