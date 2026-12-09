@@ -142,10 +142,10 @@ h3.sr-h { font: 700 1.05rem var(--s-f-display); margin: 22px 0 10px; }
     });
     hits.sort(function (a, b) { return b[0] - a[0] || a[1].ws[0].length - b[1].ws[0].length; });
     hits = hits.slice(0, 60).map(function (h) { return h[1]; });
-    var site = hits.filter(function (x) { return x.site; }), dict = hits.filter(function (x) { return !x.site; });
-    res.innerHTML = !hits.length ? '<div class="panel empty">Nothing found for “' + S.esc(q) + '”.' + (latin && !jp ? '' : '') + '</div>' :
-      (site.length ? '<h3 class="sr-h">On Nozomi <small class="muted" style="font-weight:400">· ' + site.length + '</small></h3><div class="sr-list">' + site.map(row).join('') + '</div>' : '') +
-      (dict.length ? '<h3 class="sr-h">Dictionary <small class="muted" style="font-weight:400">· not in the JLPT lists here</small></h3><div class="sr-list">' + dict.map(row).join('') + '</div>' : '');
+    var nSite = hits.filter(function (x) { return x.site; }).length;
+    res.innerHTML = !hits.length ? '<div class="panel empty">Nothing found for “' + S.esc(q) + '”.</div>' :
+      '<h3 class="sr-h">' + hits.length + ' result' + (hits.length === 1 ? '' : 's') + ' <small class="muted" style="font-weight:400">· ' + nSite + ' from the JLPT lists here, best match first</small></h3>' +
+      '<div class="sr-list">' + hits.map(row).join('') + '</div>';
   }
   res.addEventListener('click', function (e) {
     var b = e.target.closest('.wp-save'); if (!b) return;
